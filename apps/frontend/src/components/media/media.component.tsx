@@ -13,6 +13,7 @@ import React, {
 } from 'react';
 import { Button } from '@gitroom/react/form/button';
 import useSWR from 'swr';
+import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { Media } from '@prisma/client';
@@ -648,6 +649,17 @@ export const MediaBox: FC<{
                         onClick={deleteImage(media)}
                       />
                     )}
+                    {/* AutoEdit (fork addition, see AUTOEDIT.md) */}
+                    {standalone && hasExtension(media.path, 'mp4') ? (
+                      <Link
+                        href={`/editor?video=${media.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        title={t('autoedit_edit_video', 'Edit this video')}
+                        className="absolute top-[10px] start-[10px] z-[100] flex items-center gap-[4px] rounded-full bg-[#612BD3] px-[10px] py-[4px] text-[12px] font-[600] text-white shadow hover:scale-105 transition-transform"
+                      >
+                        ✂ {t('autoedit_edit', 'Edit')}
+                      </Link>
+                    ) : null}
                     <div
                       className={clsx(
                         'absolute bottom-[10px] start-[10px] end-[10px] z-[100] truncate text-end mobile:text-[12px] rounded-[4px] px-[6px] bg-black/60 text-white',

@@ -57,6 +57,8 @@ import { FarcasterProvider } from '@gitroom/backend/services/auth/providers/farc
 import { WalletProvider } from '@gitroom/backend/services/auth/providers/wallet.provider';
 import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.provider';
 import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
+// AutoEdit (fork addition, see AUTOEDIT.md)
+import { AutoEditController } from '@gitroom/backend/api/routes/autoedit.controller';
 
 const authenticatedController = [
   UsersController,
@@ -65,6 +67,7 @@ const authenticatedController = [
   SettingsController,
   PostsController,
   MediaController,
+  AutoEditController,
   ClippingController,
   BillingController,
   NotificationsController,
