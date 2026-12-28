@@ -110,6 +110,16 @@ export class AutoEditController {
     return this.forward(res, `/edits/${this.id(id, ID)}`);
   }
 
+  @Get('/edits/:id/preview')
+  preview(
+    @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string,
+    @Query('aspect') aspect?: string
+  ) {
+    const a = ['9:16', '1:1', '4:5', '16:9', 'original'].includes(String(aspect)) ? String(aspect) : '9:16';
+    return this.forward(res, `/edits/${this.id(id, ID)}/preview?aspect=${encodeURIComponent(a)}`);
+  }
+
   @Post('/edits/:id/cuts')
   cuts(
     @Res({ passthrough: true }) res: Response,

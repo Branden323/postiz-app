@@ -3,6 +3,8 @@
 // AutoEdit (fork addition): one edit — listen, decide the cuts, render, send to Media.
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
+import dynamic from 'next/dynamic';
+import type { PlayerRef } from '@remotion/player';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -16,8 +18,26 @@ import {
   RenderRecord,
   Sentence,
   useAutoEdit,
+  PreviewData,
 } from './autoedit.api';
 import { EditActivity } from './bots.component';
+import { Timeline } from './timeline.component';
+
+// Remotion's Player only runs in the browser
+const PreviewPlayer = dynamic(() => import('./preview.player').then((m) => m.PreviewPlayer), {
+  ssr: false,
+  loading: () => <div className="w-full aspect-video bg-black rounded-[10px]" />,
+});
+
+/** The Render panel's choices; caption fields left undefined use the edit's own caption style. */
+export type RenderSettings = {
+  aspect: Aspect;
+  fit: Fit;
+  captions: boolean;
+  position?: 'top' | 'middle' | 'bottom';
+  highlightColor?: string;
+  uppercase?: boolean;
+};
 
 const card = 'rounded-[12px] border border-newTableBorder bg-newBgColorInner p-[18px]';
 const button =
@@ -28,6 +48,7 @@ export const EditView: FC<{ id: string; onChanged: () => void }> = ({ id, onChan
   const t = useT();
   const api = useAutoEdit();
   const toaster = useToaster();
+  const [form, setForm] = useState<RenderSettings>({ aspect: '9:16', fit: 'blur', captions: true });
   const { data: job, mutate, error } = useSWR<Job>(
     ['autoedit-edit', id],
     () => api<Job>(`/edits/${id}`),
@@ -85,9 +106,9 @@ export const EditView: FC<{ id: string; onChanged: () => void }> = ({ id, onChan
         </div>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(320px,420px)] mobile:grid-cols-1 gap-[18px] items-start">
-          <Editing job={job} send={send} />
+          <Editing job={job} send={send} form={form} />
           <div className="flex flex-col gap-[16px]">
-            <RenderForm send={send} />
+            <RenderForm send={send} form={form} setForm={setForm} jobId={job.id} />
             {[...job.renders].reverse().map((r) => (
               <RenderCard key={r.id} render={r} send={send} />
             ))}
@@ -118,9 +139,28 @@ const Status: FC<{ job: Job }> = ({ job }) => {
 
 type Send = (path: string, body: unknown) => Promise<Job | null>;
 
-const Editing: FC<{ job: Job; send: Send }> = ({ job, send }) => {
+const Editing: FC<{ job: Job; send: Send; form: RenderSettings }> = ({ job, send, form }) => {
   const t = useT();
+  const api = useAutoEdit();
   const edit = job.edit!;
+  const [tab, setTab] = useState<'final' | 'source'>('final');
+  const playerRef = useRef<PlayerRef | null>(null);
+  const [currentMs, setCurrentMs] = useState(0);
+  // refetch the preview whenever the cut, the settings or the format change
+  const version = JSON.stringify([edit.options, edit.durationMs, job.settings]);
+  const { data: previewData } = useSWR<PreviewData>(['autoedit-preview', job.id, form.aspect, version], () =>
+    api<PreviewData>(`/edits/${job.id}/preview?aspect=${encodeURIComponent(form.aspect)}`)
+  );
+  const onFrame = useCallback((ms: number) => setCurrentMs((prev) => (Math.abs(prev - ms) >= 100 ? ms : prev)), []);
+  const seekFinal = (ms: number, play = false) => {
+    const p = playerRef.current;
+    if (!p || !previewData) return;
+    p.seekTo(Math.round((ms / 1000) * previewData.fps));
+    if (play) p.play();
+  };
+  // the sentence playing in the live preview
+  const liveSentence =
+    tab === 'final' ? previewData?.sentenceTimes.find((x) => currentMs >= x.startMs && currentMs < x.endMs)?.id ?? null : null;
   const video = useRef<HTMLVideoElement>(null);
   const [source, setSource] = useState(0);
   const [playing, setPlaying] = useState<number | null>(null);
@@ -161,6 +201,15 @@ const Editing: FC<{ job: Job; send: Send }> = ({ job, send }) => {
   };
 
   const playSentence = (s: Sentence) => {
+    const out = previewData?.sentenceTimes.find((x) => x.id === s.id);
+    if (out && !removed.has(s.id)) {
+      setTab('final');
+      setPlaying(null);
+      seekFinal(Math.max(0, out.startMs - 100), true);
+      return;
+    }
+    // cut (or not in the preview yet): listen to it in its own clip
+    setTab('source');
     stopPreview();
     setPlaying(s.id);
     seek(s.source, Math.max(0, s.startMs - 100));
@@ -199,6 +248,51 @@ const Editing: FC<{ job: Job; send: Send }> = ({ job, send }) => {
   return (
     <div className="flex flex-col gap-[16px]">
       <div className={clsx(card, 'flex flex-col gap-[14px]')}>
+        <div className="flex items-center gap-[6px]">
+          {(['final', 'source'] as const).map((k) => (
+            <button
+              key={k}
+              onClick={() => {
+                if (k === 'final') video.current?.pause();
+                else playerRef.current?.pause();
+                setTab(k);
+              }}
+              className={clsx(
+                'h-[30px] px-[12px] rounded-[8px] text-[13px] border',
+                tab === k ? 'bg-btnPrimary text-white border-btnPrimary font-[600]' : 'bg-btnSimple border-newTableBorder hover:bg-boxFocused'
+              )}
+            >
+              {k === 'final' ? t('autoedit_final_preview', 'Final video (live preview)') : t('autoedit_source_clips', 'Source clips')}
+            </button>
+          ))}
+          <span className="flex-1" />
+          {tab === 'final' && previewData ? (
+            <span className="text-[12px] text-textItemBlur">
+              {previewData.width}×{previewData.height} · {t('autoedit_preview_note', 'preview — loudness is applied when rendering')}
+            </span>
+          ) : null}
+        </div>
+        {tab === 'final' ? (
+          previewData ? (
+            <div className="flex flex-col gap-[10px] items-center">
+              <PreviewPlayer
+                playerRef={playerRef}
+                onFrame={onFrame}
+                data={previewData}
+                fit={form.fit}
+                showCaptions={form.captions}
+                captionOverrides={{ position: form.position, highlightColor: form.highlightColor, uppercase: form.uppercase }}
+              />
+              <div className="w-full">
+                <Timeline data={previewData} currentMs={currentMs} onSeek={(ms) => seekFinal(ms)} />
+              </div>
+            </div>
+          ) : (
+            <div className="w-full aspect-video bg-black rounded-[10px] flex items-center justify-center text-textItemBlur text-[13px]">
+              {t('autoedit_preview_loading', 'Preparing the preview…')}
+            </div>
+          )
+        ) : null}
         <video
           ref={video}
           src={src}
@@ -206,7 +300,7 @@ const Editing: FC<{ job: Job; send: Send }> = ({ job, send }) => {
           playsInline
           preload="metadata"
           onTimeUpdate={onTime}
-          className="w-full max-h-[360px] bg-black rounded-[10px]"
+          className={clsx('w-full max-h-[360px] bg-black rounded-[10px]', tab !== 'source' && 'hidden')}
         />
         <div className="flex flex-wrap items-center gap-[10px]">
           <div className="text-[22px] font-[700]">
@@ -222,7 +316,7 @@ const Editing: FC<{ job: Job; send: Send }> = ({ job, send }) => {
               : ''}
           </div>
           <button
-            className={button}
+            className={clsx(button, tab !== 'source' && 'hidden')}
             onClick={() => {
               if (previewing) {
                 video.current?.pause();
@@ -311,7 +405,7 @@ const Editing: FC<{ job: Job; send: Send }> = ({ job, send }) => {
                   onClick={() => playSentence(s)}
                   className={clsx(
                     'grid grid-cols-[22px_40px_96px_1fr] gap-[8px] items-start px-[8px] py-[7px] rounded-[8px] cursor-pointer hover:bg-boxFocused',
-                    playing === s.id && 'bg-boxFocused'
+                    (playing === s.id || liveSentence === s.id) && 'bg-boxFocused'
                   )}
                 >
                   <input
@@ -378,20 +472,38 @@ const Segmented = <T extends string>({
   </div>
 );
 
-const RenderForm: FC<{ send: Send }> = ({ send }) => {
+const RenderForm: FC<{ send: Send; form: RenderSettings; setForm: (f: RenderSettings) => void; jobId: string }> = ({ send, form, setForm, jobId }) => {
   const t = useT();
   const toaster = useToaster();
-  const [aspect, setAspect] = useState<Aspect>('9:16');
-  const [fit, setFit] = useState<Fit>('blur');
-  const [captions, setCaptions] = useState(true);
-  const [position, setPosition] = useState<'top' | 'middle' | 'bottom'>('bottom');
-  const [color, setColor] = useState('#FFE14D');
-  const [uppercase, setUppercase] = useState(true);
+  const api = useAutoEdit();
   const [busy, setBusy] = useState(false);
+  // the edit's own caption style (set by a bot or the defaults) shows until you change it here
+  const { data: preview } = useSWR<PreviewData>(['autoedit-preview-style', jobId], () => api<PreviewData>(`/edits/${jobId}/preview?aspect=1:1`));
+  const base = preview?.captionStyle;
+  const aspect = form.aspect;
+  const fit = form.fit;
+  const captions = form.captions;
+  const position = form.position ?? base?.position ?? 'bottom';
+  const color = form.highlightColor ?? base?.highlightColor ?? '#FFE14D';
+  const uppercase = form.uppercase ?? base?.uppercase ?? true;
+  const setAspect = (v: Aspect) => setForm({ ...form, aspect: v });
+  const setFit = (v: Fit) => setForm({ ...form, fit: v });
+  const setCaptions = (v: boolean) => setForm({ ...form, captions: v });
+  const setPosition = (v: 'top' | 'middle' | 'bottom') => setForm({ ...form, position: v });
+  const setColor = (v: string) => setForm({ ...form, highlightColor: v });
+  const setUppercase = (v: boolean) => setForm({ ...form, uppercase: v });
 
   const render = async () => {
     setBusy(true);
-    const job = await send('/renders', { aspect, fit, captions, captionPosition: position, highlightColor: color, uppercase });
+    const job = await send('/renders', {
+      aspect,
+      fit,
+      captions,
+      // only what was changed here; the rest comes from the edit's caption style
+      captionPosition: form.position,
+      highlightColor: form.highlightColor,
+      uppercase: form.uppercase,
+    });
     if (job) toaster.show(t('autoedit_rendering', 'Rendering…'), 'success');
     setBusy(false);
   };

@@ -122,6 +122,38 @@ export type Job = {
   renders: RenderRecord[];
 };
 
+export type PreviewPiece =
+  | { kind: 'title'; outStartMs: number; outEndMs: number }
+  | { kind: 'video'; source: number; startMs: number; endMs: number; speed: number; zoom: number; muted: boolean; outStartMs: number; outEndMs: number };
+
+export type PreviewCaption = { text: string; startMs: number; endMs: number };
+
+export type PreviewData = {
+  width: number;
+  height: number;
+  fps: number;
+  durationMs: number;
+  pieces: PreviewPiece[];
+  sources: { name: string; url: string | null; width: number; height: number; hasAudio: boolean }[];
+  captions: PreviewCaption[];
+  captionStyle: {
+    preset: string;
+    font: 'montserrat' | 'inter' | 'bebas';
+    sizePct: number;
+    color: string;
+    highlightColor: string;
+    position: 'top' | 'middle' | 'bottom';
+    box: boolean;
+    uppercase: boolean;
+    maxWords: number;
+  };
+  overlays: { text: string; startMs: number; endMs: number; position: 'top' | 'middle' | 'bottom'; size: 'small' | 'medium' | 'large' }[];
+  titleCard: { text: string; seconds: number; background: string; color: string } | null;
+  watermark: { url: string | null; position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'; opacity: number; scalePct: number } | null;
+  music: { url: string | null; volume: number; duck: boolean } | null;
+  sentenceTimes: { id: number; startMs: number; endMs: number }[];
+};
+
 export type Channel = { id: string; name: string; identifier: string; disabled: boolean };
 
 export const isBusy = (job: Job) =>
