@@ -271,6 +271,19 @@ const Editing: FC<{ job: Job; send: Send }> = ({ job, send }) => {
         </div>
       </div>
 
+      {job.settings && job.settings.length ? (
+        <div className={card}>
+          <div className="text-[15px] font-[600]">{t('autoedit_settings', 'Settings')}</div>
+          <div className="text-[13px] text-textItemBlur mb-[6px]">
+            {t('autoedit_settings_help', 'Effects, text and audio — set by bots through the Postiz MCP; used in every render.')}
+          </div>
+          <ul className="text-[13px] flex flex-col gap-[2px]">
+            {job.settings.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className={card}>
         <div className="text-[15px] font-[600]">{t('autoedit_transcript', 'Transcript')}</div>
         <div className="text-[13px] text-textItemBlur mb-[10px]">
@@ -480,6 +493,7 @@ const RenderCard: FC<{ render: RenderRecord; send: Send }> = ({ render: r, send 
       <div className="flex items-center gap-[8px] text-[14px]">
         <span className={clsx('w-[8px] h-[8px] rounded-full', dot)} />
         <span className="font-[600] flex-1">
+          {r.kind === 'clip' ? `${t('autoedit_clip_render', 'Clip')}${r.label ? ` "${r.label}"` : ''} · ` : ''}
           {r.aspect} · {r.fit}
           {r.captions ? ` · ${t('autoedit_captions', 'captions')}` : ''}
         </span>

@@ -58,6 +58,8 @@ export type Fit = 'blur' | 'crop' | 'contain';
 
 export type RenderRecord = {
   id: string;
+  kind?: 'full' | 'clip';
+  label?: string;
   status: 'queued' | 'rendering' | 'done' | 'failed';
   progress: number;
   aspect: Aspect;
@@ -89,6 +91,8 @@ export type Job = {
   }[];
   sentences: Sentence[];
   edit: EditResult | null;
+  /** Effects, text, audio and trims in words (set by bots via the MCP). */
+  settings?: string[];
   queue: number;
   renders: RenderRecord[];
 };

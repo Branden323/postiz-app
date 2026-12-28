@@ -10,6 +10,37 @@ proxy, so the browser talks to Postiz alone, with your Postiz login.
 browser ─► Postiz /editor (this fork) ─► Postiz backend /autoedit/* ─► AutoEdit service /service/api/*
 ```
 
+## Bots: one MCP for editing and posting
+
+Bots connect to **Postiz's own MCP** and get Postiz's tools (channels,
+scheduling, media, analytics) **plus 18 `autoedit*` editing tools**:
+
+| Tool | What it does |
+|---|---|
+| `autoeditListVideos` | videos (and images for watermarks) in Media, with length/size; describes the whole flow |
+| `autoeditCreateEdit` | start an edit from videos in playing order (analysis: silences + word transcript) |
+| `autoeditListEdits` / `autoeditGetEdit` | edits; status, clips, settings, numbered transcript with final-video times |
+| `autoeditUpdateClips` | reorder / add / remove / trim clips (cuts follow their video) |
+| `autoeditSetCuts` | cut sentences (slow parts, retakes), ranges, pause length, filler words |
+| `autoeditSetEffects` | speed ranges, punch-in zoom (alternate / ranges), mute ranges |
+| `autoeditSetText` | title card, timed text overlays, caption preset + style, watermark |
+| `autoeditSetAudio` | background music (an MP4's soundtrack, ducked under speech), loudness −14 LUFS |
+| `autoeditSuggestClips` / `autoeditCreateClips` | highlight candidates; several short clips in one call |
+| `autoeditRender` / `autoeditGetRender` | render the cut (or a range) in 9:16 / 1:1 / 4:5 / 16:9 / original; preview link |
+| `autoeditSetThumbnail` | thumbnail from any second |
+| `autoeditGetTranscript` | SRT / VTT / text of the final cut |
+| `autoeditSendToMedia` | add the render (+ thumbnail) to Media → path for `integrationSchedulePostTool` |
+| `autoeditDuplicateEdit` / `autoeditDelete` | copy an edit; delete an edit or render |
+
+Connecting:
+
+- **Claude Code / Desktop**: `https://postiz.mytonnelz.com/api/mcp/<Postiz API key>`
+  (Settings → Developers → Public API), e.g.
+  `claude mcp add --transport http postiz https://postiz.mytonnelz.com/api/mcp/<key>`
+- **claude.ai / ChatGPT**: add `https://postiz.mytonnelz.com/api/mcp-oauth-dynamic` as a custom connector and sign in with your Postiz account.
+
+Postiz Media accepts images and MP4 only, so background music is uploaded as an MP4 (a song with a still image).
+
 ## What the fork changes
 
 New files (no conflicts when updating):
@@ -18,12 +49,14 @@ New files (no conflicts when updating):
 - `apps/frontend/src/app/(app)/(site)/editor/page.tsx` — the `/editor` route
 - `apps/frontend/src/components/new-layout/layout.editor.component.tsx`
 - `apps/frontend/src/components/autoedit/*` — the editor UI
+- `libraries/nestjs-libraries/src/chat/tools/autoedit/*` — the 18 MCP tools + the client for the AutoEdit service
 - `.github/workflows/build-autoedit.yml` — builds the image (arm64) on every push to `autoedit`
 - `AUTOEDIT.md` — this file
 
 Small insertions in upstream files (marked `AutoEdit (fork addition)`):
 
 - `apps/backend/src/api/api.module.ts` — registers `AutoEditController`
+- `libraries/nestjs-libraries/src/chat/tools/tool.list.ts` — adds the `autoedit*` tools to the MCP / Agent
 - `apps/frontend/src/components/layout/top.menu.tsx` — the **Editor** sidebar item
 - `apps/frontend/src/components/media/media.component.tsx` — the **✂ Edit** button on video tiles in Media
 
@@ -49,7 +82,7 @@ cd ~/Development/postiz-app
 git fetch upstream --tags
 git checkout autoedit
 git merge vX.Y.Z            # the new upstream release tag
-# resolve conflicts, if any — only the three files above can conflict
+# resolve conflicts, if any — only the four files above can conflict
 git push                    # builds a new image
 ```
 
