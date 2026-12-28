@@ -186,7 +186,13 @@ export const AutoeditUpdateClipsTool = defineTool({
   },
 });
 
-const summary = (text: string) => text.split('\n').filter((l) => l.startsWith('Final video') || l.startsWith('  ')).slice(0, 14).join('\n');
+/** The "Final video" line and the settings block of autoeditGetEdit's text. */
+const summary = (text: string) => {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.startsWith('Final video'));
+  const end = lines.findIndex((l, i) => i > start && l.startsWith('Transcript'));
+  return start < 0 ? '' : lines.slice(start, end < 0 ? start + 14 : end).join('\n').trim();
+};
 
 export const AutoeditSetCutsTool = defineTool({
   id: 'autoeditSetCuts',
