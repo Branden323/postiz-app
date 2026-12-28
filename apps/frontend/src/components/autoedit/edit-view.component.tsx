@@ -258,11 +258,11 @@ const Editing: FC<{ job: Job; send: Send; form: RenderSettings }> = ({ job, send
                 setTab(k);
               }}
               className={clsx(
-                'h-[30px] px-[12px] rounded-[8px] text-[13px] border',
+                'h-[30px] px-[12px] rounded-[8px] text-[13px] border whitespace-nowrap',
                 tab === k ? 'bg-btnPrimary text-white border-btnPrimary font-[600]' : 'bg-btnSimple border-newTableBorder hover:bg-boxFocused'
               )}
             >
-              {k === 'final' ? t('autoedit_final_preview', 'Final video (live preview)') : t('autoedit_source_clips', 'Source clips')}
+              {k === 'final' ? t('autoedit_final_preview', 'Final video') : t('autoedit_source_clips', 'Source clips')}
             </button>
           ))}
           <span className="flex-1" />

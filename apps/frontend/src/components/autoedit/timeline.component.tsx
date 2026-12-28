@@ -7,7 +7,8 @@ import { FC, useRef } from 'react';
 import clsx from 'clsx';
 import { formatTime, type PreviewData } from './autoedit.api';
 
-const COLORS = ['#7C5CFF', '#22B8CF', '#F59F00', '#51CF66', '#FF6B6B', '#CC5DE8', '#339AF0', '#FCC419'];
+// no purple: that colour is the title card
+const COLORS = ['#22B8CF', '#F59F00', '#51CF66', '#FF6B6B', '#339AF0', '#FCC419', '#20C997', '#FF922B'];
 
 export const Timeline: FC<{ data: PreviewData; currentMs: number; onSeek: (ms: number) => void }> = ({ data, currentMs, onSeek }) => {
   const strip = useRef<HTMLDivElement>(null);
