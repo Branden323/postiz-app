@@ -12,6 +12,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { EditSummary, formatTime, useAutoEdit } from './autoedit.api';
 import { NewEdit } from './new-edit.component';
 import { EditView } from './edit-view.component';
+import { BotStatus } from './bots.component';
 
 export const EditorComponent: FC = () => {
   const t = useT();
@@ -42,6 +43,7 @@ export const EditorComponent: FC = () => {
         >
           + {t('autoedit_new_edit', 'New edit')}
         </button>
+        <BotStatus />
         <div className="text-[12px] uppercase tracking-wide text-textItemBlur mt-[6px]">
           {t('autoedit_edits', 'Edits')}
         </div>
@@ -56,11 +58,12 @@ export const EditorComponent: FC = () => {
               className={clsx(
                 'text-start rounded-[8px] px-[12px] py-[10px] border transition-colors',
                 e.id === editId
-                  ? 'border-btnPrimary bg-boxFocused'
-                  : 'border-newTableBorder hover:bg-boxFocused'
+                  ? 'border-btnPrimary bg-[#612BD3]/20'
+                  : 'border-newTableBorder hover:bg-[#612BD3]/10'
               )}
             >
-              <div className="truncate text-[13px] font-[600]">
+              <div className="truncate text-[13px] font-[600]" title={e.createdBy ? `Started by ${e.createdBy}` : undefined}>
+                {e.createdBy ? '🤖 ' : ''}
                 {e.names.length > 1
                   ? `${e.names.length} ${t('autoedit_clips', 'clips')}`
                   : e.names[0] || e.id}

@@ -8,6 +8,17 @@ import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.in
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import { autoEditCall, autoEditConfigured } from './autoedit.client';
 
+type Api = <T = any>(method: 'GET' | 'POST', path: string, body?: unknown) => Promise<T>;
+
+/** The bot's MCP client (best effort: its user agent), or the in-app Agent. */
+const clientOf = (context: any): string => {
+  const extra = context?.mcp?.extra;
+  if (!extra) return 'postiz-agent';
+  const headers = extra.http?.req?.headers ?? extra.requestInfo?.headers;
+  const get = (k: string) => (typeof headers?.get === 'function' ? headers.get(k) : headers?.[k]);
+  return extra.clientInfo?.name || get('user-agent') || 'mcp';
+};
+
 type ToolSpec<S extends z.ZodRawShape> = {
   id: string;
   title: string;
@@ -15,7 +26,7 @@ type ToolSpec<S extends z.ZodRawShape> = {
   input: S;
   readOnly?: boolean;
   destructive?: boolean;
-  run: (input: z.infer<z.ZodObject<S>>) => Promise<string>;
+  run: (input: z.infer<z.ZodObject<S>>, api: Api) => Promise<string>;
 };
 
 const defineTool = <S extends z.ZodRawShape>(spec: ToolSpec<S>) => {
@@ -45,7 +56,9 @@ const defineTool = <S extends z.ZodRawShape>(spec: ToolSpec<S>) => {
         execute: async (inputData: any, context: any) => {
           checkAuth(inputData, context);
           try {
-            return { result: await spec.run(inputData) };
+            const caller = { tool: spec.id, client: clientOf(context) };
+            const api: Api = (method, path, body) => autoEditCall(method, path, body, caller);
+            return { result: await spec.run(inputData, api) };
           } catch (err) {
             return { result: `Error: ${err instanceof Error ? err.message : String(err)}` };
           }
@@ -120,9 +133,9 @@ export const AutoeditListVideosTool = defineTool({
     kind: z.enum(['video', 'image', 'all']).optional().describe('Default video'),
   },
   readOnly: true,
-  run: async ({ search, kind }) => {
+  run: async ({ search, kind }, api) => {
     const q = new URLSearchParams({ kind: kind || 'video', ...(search ? { search } : {}) });
-    const items = await autoEditCall<any[]>('GET', `/library?${q}`);
+    const items = await api<any[]>('GET', `/library?${q}`);
     if (!items.length) return 'Nothing found in the media library. Ask the user to upload the footage to Postiz Media first.';
     return items
       .map((m) => `${m.id} — ${m.kind} — ${m.name}${m.durationMs ? ` — ${secs(m.durationMs)}` : ''}${m.width ? `, ${m.width}x${m.height}` : ''}${m.kind === 'video' && !m.hasAudio ? ', no audio' : ''}`)
@@ -135,8 +148,8 @@ export const AutoeditCreateEditTool = defineTool({
   title: 'Start a video edit',
   description: 'Start an edit of one or more library videos merged in the given order (e.g. one long take, or several short clips). Analysis (silences + word-level transcript) takes about half the footage length: poll autoeditGetEdit.',
   input: { video_ids: z.array(z.string()).min(1).max(20).describe('Media ids from autoeditListVideos, in playing order') },
-  run: async ({ video_ids }) => {
-    const e = await autoEditCall<any>('POST', '/edits', { videoIds: video_ids });
+  run: async ({ video_ids }, api) => {
+    const e = await api<any>('POST', '/edits', { videoIds: video_ids });
     return `Started edit ${e.id} with ${e.sources.length} video(s). Call autoeditGetEdit in a minute.`;
   },
 });
@@ -147,8 +160,8 @@ export const AutoeditListEditsTool = defineTool({
   description: 'Recent video edits with status, length and number of renders.',
   input: {},
   readOnly: true,
-  run: async () => {
-    const list = await autoEditCall<any[]>('GET', '/edits');
+  run: async (_i, api) => {
+    const list = await api<any[]>('GET', '/edits');
     if (!list.length) return 'No edits yet.';
     return list
       .map((e) => `${e.id} — ${e.createdAt.slice(0, 16).replace('T', ' ')} — ${e.status} — ${e.names.length} clip(s) ${secs(e.sourceDurationMs)} → ${secs(e.durationMs)} — ${e.renders} render(s)`)
@@ -162,7 +175,7 @@ export const AutoeditGetEditTool = defineTool({
   description: "Status, clips, all settings, the transcript as numbered sentences (clip times and final-video times; flags: filler, retake-of-N = probably a failed attempt at sentence N) and renders. Use the sentence ids in the other tools.",
   input: { edit_id: editId },
   readOnly: true,
-  run: async ({ edit_id }) => (await autoEditCall<any>('GET', `/edits/${edit_id}?describe=1`)).text,
+  run: async ({ edit_id }, api) => (await api<any>('GET', `/edits/${edit_id}?describe=1`)).text,
 });
 
 export const AutoeditUpdateClipsTool = defineTool({
@@ -177,8 +190,8 @@ export const AutoeditUpdateClipsTool = defineTool({
       .optional()
       .describe('Trims by new position; a trim without start/end clears it'),
   },
-  run: async ({ edit_id, video_ids, trims }) => {
-    await autoEditCall('POST', `/edits/${edit_id}/clips`, {
+  run: async ({ edit_id, video_ids, trims }, api) => {
+    await api('POST', `/edits/${edit_id}/clips`, {
       videoIds: video_ids,
       trims: (trims || []).map((t) => ({ clip: t.clip, startSec: t.start_sec, endSec: t.end_sec })),
     });
@@ -205,8 +218,8 @@ export const AutoeditSetCutsTool = defineTool({
     max_pause_ms: z.number().int().min(100).max(5000).optional(),
     remove_fillers: z.boolean().optional(),
   },
-  run: async ({ edit_id, remove_sentences, cut_ranges, max_pause_ms, remove_fillers }) => {
-    const e = await autoEditCall<any>('POST', `/edits/${edit_id}/cuts?describe=1`, {
+  run: async ({ edit_id, remove_sentences, cut_ranges, max_pause_ms, remove_fillers }, api) => {
+    const e = await api<any>('POST', `/edits/${edit_id}/cuts?describe=1`, {
       removeSentences: remove_sentences,
       cutRanges: cut_ranges?.map((r) => ({ source: r.clip, startSec: r.start_sec, endSec: r.end_sec })),
       maxPauseMs: max_pause_ms,
@@ -228,8 +241,8 @@ export const AutoeditSetEffectsTool = defineTool({
       .optional(),
     mute: z.array(sourceRange).optional(),
   },
-  run: async ({ edit_id, speed, zoom, mute }) => {
-    const e = await autoEditCall<any>('POST', `/edits/${edit_id}/effects?describe=1`, {
+  run: async ({ edit_id, speed, zoom, mute }, api) => {
+    const e = await api<any>('POST', `/edits/${edit_id}/effects?describe=1`, {
       speed: speed?.map((r) => ({ ...toSourceRange(r), factor: r.factor })),
       zoom: zoom ? { mode: zoom.mode, amount: zoom.amount, ranges: zoom.ranges?.map(toSourceRange) } : undefined,
       mute: mute?.map(toSourceRange),
@@ -283,9 +296,9 @@ export const AutoeditSetTextTool = defineTool({
       .nullable()
       .optional(),
   },
-  run: async (i) => {
+  run: async (i, api) => {
     const c = i.caption_style;
-    const e = await autoEditCall<any>('POST', `/edits/${i.edit_id}/text?describe=1`, {
+    const e = await api<any>('POST', `/edits/${i.edit_id}/text?describe=1`, {
       titleCard: i.title_card === undefined ? undefined : i.title_card,
       overlays: i.overlays?.map((o) => ({ text: o.text, atSentence: o.at_sentence, atSec: o.at_sec, seconds: o.seconds, position: o.position, size: o.size })),
       captionPreset: i.caption_preset,
@@ -308,8 +321,8 @@ export const AutoeditSetAudioTool = defineTool({
     music: z.object({ media_id: z.string(), volume: z.number().min(0).max(1).optional(), duck: z.boolean().optional() }).nullable().optional(),
     normalize: z.boolean().optional(),
   },
-  run: async ({ edit_id, music, normalize }) => {
-    const e = await autoEditCall<any>('POST', `/edits/${edit_id}/audio?describe=1`, {
+  run: async ({ edit_id, music, normalize }, api) => {
+    const e = await api<any>('POST', `/edits/${edit_id}/audio?describe=1`, {
       music: music === undefined ? undefined : music === null ? null : { mediaId: music.media_id, volume: music.volume, duck: music.duck },
       normalize,
     });
@@ -328,9 +341,9 @@ export const AutoeditSuggestClipsTool = defineTool({
     max_sec: z.number().min(3).max(180).optional().describe('Default 60'),
   },
   readOnly: true,
-  run: async ({ edit_id, count, min_sec, max_sec }) => {
+  run: async ({ edit_id, count, min_sec, max_sec }, api) => {
     const q = new URLSearchParams(Object.entries({ count, minSec: min_sec, maxSec: max_sec }).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
-    const { suggestions } = await autoEditCall<any>('GET', `/edits/${edit_id}/suggest-clips?${q}`);
+    const { suggestions } = await api<any>('GET', `/edits/${edit_id}/suggest-clips?${q}`);
     if (!suggestions.length) return 'No candidates of that length — try other min/max seconds.';
     return suggestions
       .map((s: any, n: number) => `${n + 1}. sentences #${s.fromSentence}–#${s.toSentence}, ${s.startSec}–${s.endSec}s (${s.seconds}s), score ${s.score}: "${s.preview}"`)
@@ -343,8 +356,8 @@ export const AutoeditRenderTool = defineTool({
   title: 'Render the edit',
   description: 'Render the current cut with all settings, or only a range of it. Ask the user which format(s) first unless they said; call once per format. Then poll autoeditGetRender.',
   input: { edit_id: editId, ...formatShape, range: outputRange.optional(), label: z.string().max(80).optional() },
-  run: async ({ edit_id, aspect, fit, captions, range, label }) => {
-    const e = await autoEditCall<any>('POST', `/edits/${edit_id}/renders`, { aspect, fit, captions, range: range ? toOutputRange(range) : undefined, label });
+  run: async ({ edit_id, aspect, fit, captions, range, label }, api) => {
+    const e = await api<any>('POST', `/edits/${edit_id}/renders`, { aspect, fit, captions, range: range ? toOutputRange(range) : undefined, label });
     return `Render ${e.render.id} queued (${e.render.width}x${e.render.height}, ${secs(e.render.durationMs)}). Poll autoeditGetRender in ~30 seconds.`;
   },
 });
@@ -358,8 +371,8 @@ export const AutoeditCreateClipsTool = defineTool({
     ...formatShape,
     clips: z.array(outputRange.extend({ label: z.string().max(80).optional() })).min(1).max(10),
   },
-  run: async ({ edit_id, aspect, fit, captions, clips }) => {
-    const e = await autoEditCall<any>('POST', `/edits/${edit_id}/clip-renders`, {
+  run: async ({ edit_id, aspect, fit, captions, clips }, api) => {
+    const e = await api<any>('POST', `/edits/${edit_id}/clip-renders`, {
       aspect,
       fit,
       captions,
@@ -375,8 +388,8 @@ export const AutoeditGetRenderTool = defineTool({
   description: 'Progress of a render; when done, a preview link (valid a week) to share with the user and a thumbnail link.',
   input: { edit_id: editId, render_id: renderId },
   readOnly: true,
-  run: async ({ edit_id, render_id }) => {
-    const e = await autoEditCall<any>('GET', `/edits/${edit_id}`);
+  run: async ({ edit_id, render_id }, api) => {
+    const e = await api<any>('GET', `/edits/${edit_id}`);
     const r = e.renders.find((x: any) => x.id === render_id);
     if (!r) return `No render ${render_id} in this edit.`;
     const head = `${r.id}: ${r.kind === 'clip' ? `clip ${r.label ? `"${r.label}" ` : ''}` : ''}${r.aspect} ${r.fit}${r.captions ? ' +captions' : ''} — ${r.status}`;
@@ -391,8 +404,8 @@ export const AutoeditSetThumbnailTool = defineTool({
   title: 'Choose the thumbnail frame',
   description: 'Make the thumbnail of a finished render from a chosen second of it.',
   input: { edit_id: editId, render_id: renderId, at_sec: z.number().min(0) },
-  run: async ({ edit_id, render_id, at_sec }) => {
-    const e = await autoEditCall<any>('POST', `/edits/${edit_id}/renders/${render_id}/thumbnail`, { atSec: at_sec });
+  run: async ({ edit_id, render_id, at_sec }, api) => {
+    const e = await api<any>('POST', `/edits/${edit_id}/renders/${render_id}/thumbnail`, { atSec: at_sec });
     const r = e.renders.find((x: any) => x.id === render_id);
     return `Thumbnail set to ${at_sec}s: ${r?.thumbUrl}`;
   },
@@ -404,9 +417,9 @@ export const AutoeditGetTranscriptTool = defineTool({
   description: 'Transcript of the final cut (or of one clip render) as SRT or VTT subtitles or plain text, times matching the rendered video. Plain text is handy for writing the post caption.',
   input: { edit_id: editId, format: z.enum(['srt', 'vtt', 'txt']).optional().describe('Default srt'), render_id: renderId.optional() },
   readOnly: true,
-  run: async ({ edit_id, format, render_id }) => {
+  run: async ({ edit_id, format, render_id }, api) => {
     const q = new URLSearchParams({ format: format || 'srt', ...(render_id ? { renderId: render_id } : {}) });
-    const t = await autoEditCall<any>('GET', `/edits/${edit_id}/transcript?${q}`);
+    const t = await api<any>('GET', `/edits/${edit_id}/transcript?${q}`);
     const body = t.content.length > 15000 ? `${t.content.slice(0, 15000)}\n… (truncated, full file at the link)` : t.content;
     return `File: ${t.link}\n\n${body}`;
   },
@@ -417,8 +430,8 @@ export const AutoeditSendToMediaTool = defineTool({
   title: 'Add a render to Media',
   description: "Upload a finished render (optionally its thumbnail too) to the Postiz media library. Returns the media path: pass it to integrationSchedulePostTool to schedule or draft a post. Only after the user approved the preview.",
   input: { edit_id: editId, render_id: renderId, include_thumbnail: z.boolean().optional() },
-  run: async ({ edit_id, render_id, include_thumbnail }) => {
-    const e = await autoEditCall<any>('POST', `/edits/${edit_id}/renders/${render_id}/postiz`, { includeThumbnail: !!include_thumbnail });
+  run: async ({ edit_id, render_id, include_thumbnail }, api) => {
+    const e = await api<any>('POST', `/edits/${edit_id}/renders/${render_id}/postiz`, { includeThumbnail: !!include_thumbnail });
     const s = e.sent;
     return `In Postiz Media.\nVideo: id ${s.media.mediaId}, path ${s.media.path}${s.thumbnail ? `\nThumbnail: id ${s.thumbnail.mediaId}, path ${s.thumbnail.path}` : ''}\nTo post it, use integrationSchedulePostTool with this path as the attachment.`;
   },
@@ -429,8 +442,8 @@ export const AutoeditDuplicateEditTool = defineTool({
   title: 'Duplicate an edit',
   description: 'Copy an edit (clips, transcript, cuts, effects, text, audio) without its renders — e.g. to try a different version.',
   input: { edit_id: editId },
-  run: async ({ edit_id }) => {
-    const e = await autoEditCall<any>('POST', `/edits/${edit_id}/duplicate`);
+  run: async ({ edit_id }, api) => {
+    const e = await api<any>('POST', `/edits/${edit_id}/duplicate`);
     return `Copied to ${e.id}.`;
   },
 });
@@ -441,12 +454,12 @@ export const AutoeditDeleteTool = defineTool({
   description: 'Delete a render (with render_id) or a whole edit and its renders (without). Files already added to Postiz Media stay there. Confirm with the user first.',
   input: { edit_id: editId, render_id: renderId.optional() },
   destructive: true,
-  run: async ({ edit_id, render_id }) => {
+  run: async ({ edit_id, render_id }, api) => {
     if (render_id) {
-      await autoEditCall('POST', `/edits/${edit_id}/renders/${render_id}/delete`);
+      await api('POST', `/edits/${edit_id}/renders/${render_id}/delete`);
       return `Deleted render ${render_id}.`;
     }
-    await autoEditCall('POST', `/edits/${edit_id}/delete`);
+    await api('POST', `/edits/${edit_id}/delete`);
     return `Deleted edit ${edit_id}.`;
   },
 });

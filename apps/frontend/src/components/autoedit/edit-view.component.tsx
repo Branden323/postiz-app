@@ -17,6 +17,7 @@ import {
   Sentence,
   useAutoEdit,
 } from './autoedit.api';
+import { EditActivity } from './bots.component';
 
 const card = 'rounded-[12px] border border-newTableBorder bg-newBgColorInner p-[18px]';
 const button =
@@ -70,6 +71,7 @@ export const EditView: FC<{ id: string; onChanged: () => void }> = ({ id, onChan
         <div className="text-[20px] font-[600] truncate flex-1">{title}</div>
         <Status job={job} />
       </div>
+      <EditActivity id={job.id} />
       {job.status !== 'ready' || !job.edit ? (
         <div className={card}>
           <div className="text-textItemBlur">

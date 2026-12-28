@@ -78,6 +78,15 @@ export class AutoEditController {
     return this.forward(res, `/library${q}`);
   }
 
+  @Get('/activity')
+  activity(
+    @Res({ passthrough: true }) res: Response,
+    @Query('editId') editId?: string
+  ) {
+    const q = editId && ID.test(editId) ? `?editId=${editId}` : '';
+    return this.forward(res, `/activity${q}`);
+  }
+
   @Get('/channels')
   channels(@Res({ passthrough: true }) res: Response) {
     return this.forward(res, '/channels');

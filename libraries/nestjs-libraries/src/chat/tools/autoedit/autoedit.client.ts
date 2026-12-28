@@ -8,10 +8,14 @@
 export const autoEditConfigured = () =>
   !!process.env.AUTOEDIT_INTERNAL_URL && !!process.env.AUTOEDIT_SERVICE_TOKEN;
 
+/** Who is calling, for the editor page's "bot connected" status. */
+export type AutoEditCaller = { tool: string; client: string };
+
 export const autoEditCall = async <T = any>(
   method: 'GET' | 'POST',
   path: string,
-  body?: unknown
+  body?: unknown,
+  caller?: AutoEditCaller
 ): Promise<T> => {
   const base = process.env.AUTOEDIT_INTERNAL_URL!.replace(/\/$/, '');
   const res = await fetch(`${base}/service/api${path}`, {
@@ -19,6 +23,9 @@ export const autoEditCall = async <T = any>(
     headers: {
       Authorization: `Bearer ${process.env.AUTOEDIT_SERVICE_TOKEN}`,
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(caller
+        ? { 'X-AutoEdit-Source': 'mcp', 'X-AutoEdit-Tool': caller.tool, 'X-AutoEdit-Client': caller.client.slice(0, 120) }
+        : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(120_000),

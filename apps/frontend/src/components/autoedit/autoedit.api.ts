@@ -27,7 +27,32 @@ export type EditSummary = {
   sourceDurationMs: number;
   durationMs: number | null;
   renders: number;
+  /** The bot that started this edit (null = started on this page). */
+  createdBy?: string | null;
 };
+
+export type ActivityItem = { at: string; client: string; tool: string; editId: string | null; ok: boolean };
+export type ActivitySummary = {
+  clients: { name: string; lastSeenAt: string; calls: number; active: boolean }[];
+  recent: ActivityItem[];
+};
+
+/** "2 min ago" */
+export const ago = (iso: string) => {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+};
+
+/** autoeditSetCuts → "set cuts" */
+export const toolLabel = (tool: string) =>
+  tool
+    .replace(/^autoedit/, '')
+    .replace(/([A-Z])/g, ' $1')
+    .trim()
+    .toLowerCase();
 
 export type Sentence = {
   id: number;
