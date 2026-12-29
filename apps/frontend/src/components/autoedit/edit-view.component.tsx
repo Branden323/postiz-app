@@ -12,6 +12,7 @@ import {
   Aspect,
   Channel,
   Fit,
+  formatShort,
   formatTime,
   isBusy,
   Job,
@@ -20,7 +21,8 @@ import {
   useAutoEdit,
   PreviewData,
 } from './autoedit.api';
-import { EditActivity } from './bots.component';
+import { BotActivityButton } from './bots.component';
+import { button, card, Disclosure, Icon, primary } from './ui';
 import { Timeline } from './timeline.component';
 
 // Remotion's Player only runs in the browser
@@ -38,11 +40,6 @@ export type RenderSettings = {
   highlightColor?: string;
   uppercase?: boolean;
 };
-
-const card = 'rounded-[12px] border border-newTableBorder bg-newBgColorInner p-[18px]';
-const button =
-  'h-[34px] px-[12px] rounded-[8px] bg-btnSimple text-[13px] border border-newTableBorder hover:bg-boxFocused disabled:opacity-50';
-const primary = 'h-[40px] px-[18px] rounded-[8px] bg-btnPrimary text-white font-[600] disabled:opacity-50';
 
 export const EditView: FC<{ id: string; onChanged: () => void }> = ({ id, onChanged }) => {
   const t = useT();
@@ -78,40 +75,61 @@ export const EditView: FC<{ id: string; onChanged: () => void }> = ({ id, onChan
     [api, id, mutate, onChanged, toaster]
   );
 
-  if (error) return <div className="text-red-400">{String((error as Error).message)}</div>;
+  if (error) return <div className="text-red-500">{String((error as Error).message)}</div>;
   if (!job) return <div className="text-textItemBlur">{t('loading', 'Loading…')}</div>;
 
+  const footage = job.sources.reduce((sum, source) => sum + source.durationMs, 0);
   const title =
     job.sources.length > 1
-      ? `${job.sources.length} ${t('autoedit_clips_merged', 'clips merged')}`
+      ? `${job.sources[0].name} +${job.sources.length - 1}`
       : job.sources[0]?.name || job.id;
 
   return (
     <div className="flex flex-col gap-[16px]">
-      <div className="flex items-center gap-[12px]">
-        <div className="text-[20px] font-[600] truncate flex-1">{title}</div>
+      <div className="flex flex-wrap items-center gap-x-[14px] gap-y-[8px] min-h-[34px]">
+        <h2 className="text-[20px] font-[600] truncate min-w-0" title={title}>
+          {title}
+        </h2>
         <Status job={job} />
+        <span className="flex-1" />
+        <BotActivityButton id={job.id} />
       </div>
-      <EditActivity id={job.id} />
       {job.status !== 'ready' || !job.edit ? (
-        <div className={card}>
-          <div className="text-textItemBlur">
-            {job.status === 'failed'
-              ? t('autoedit_failed', 'The analysis failed — start a new edit.')
-              : t('autoedit_analyzing_help', 'Finding pauses and transcribing — this takes about half the length of the footage.')}
+        <section className={clsx(card, 'p-[18px]')}>
+          <div role="status" className="py-6 text-center">
+            {job.status === 'failed' ? (
+              <>
+                <h2 className="font-semibold">{t('autoedit_failed', 'The analysis failed — start a new edit.')}</h2>
+                <p className="break-words text-red-400">{job.error}</p>
+              </>
+            ) : (
+              <>
+                <h2 className="font-semibold">{job.status === 'queued'
+                  ? t('autoedit_queued_help', 'Waiting for analysis')
+                  : t('autoedit_analysis_title', 'Analyzing your footage')}</h2>
+                <progress aria-label={t('autoedit_analyzing', 'Analyzing')} className="my-3 w-full max-w-[360px] accent-[#612BD3]" />
+                <p className="text-[13px] text-textItemBlur">{job.progress}</p>
+                {footage > 0 && <p className="text-[13px] text-textItemBlur">
+                  {t('autoedit_estimate', 'Estimated analysis time')} · ~{formatTime(footage / 2)}
+                </p>}
+              </>
+            )}
           </div>
-          <div className="text-textItemBlur text-[13px] mt-[8px]">
-            {job.sources.map((s, i) => `${i + 1}. ${s.name} (${formatTime(s.durationMs)})`).join('  ·  ')}
-          </div>
-        </div>
+          {job.sources.map((source, i) => (
+            <div key={i} className="flex gap-3 border-t border-newTableBorder py-3 text-[14px]">
+              <span>{i + 1}</span><span className="flex-1 truncate">{source.name}</span>
+              <span>{formatTime(source.durationMs)}</span>
+            </div>
+          ))}
+        </section>
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(320px,420px)] mobile:grid-cols-1 gap-[18px] items-start">
+        // Preview | Review & render, with the supporting cards under the preview.
+        // Narrow screens: one column, in the order preview → render → the rest.
+        <div className="grid grid-cols-[minmax(0,1fr)_320px] maxMedia:grid-cols-[minmax(0,1fr)_290px] [@media(max-width:1180px)]:!grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] [@media(max-width:1180px)]:grid-rows-none gap-[16px] items-start">
           <Editing job={job} send={send} form={form} />
-          <div className="flex flex-col gap-[16px]">
+          <div className="col-start-2 row-start-1 row-span-2 [@media(max-width:1180px)]:col-start-1 [@media(max-width:1180px)]:row-start-2 [@media(max-width:1180px)]:row-span-1 flex flex-col gap-[16px] min-w-0">
             <RenderForm send={send} form={form} setForm={setForm} jobId={job.id} />
-            {[...job.renders].reverse().map((r) => (
-              <RenderCard key={r.id} render={r} send={send} />
-            ))}
+            <Renders job={job} send={send} />
           </div>
         </div>
       )}
@@ -127,8 +145,8 @@ const Status: FC<{ job: Job }> = ({ job }) => {
     job.status === 'ready'
       ? t('autoedit_analyzed', 'Analyzed')
       : job.status === 'failed'
-      ? `${t('autoedit_failed_short', 'Failed')}: ${job.error}`
-      : `${job.status === 'queued' ? t('autoedit_waiting', 'Waiting') : t('autoedit_analyzing', 'Analyzing')} — ${job.progress}`;
+      ? t('autoedit_failed_short', 'Failed')
+      : `${job.status === 'queued' ? t('autoedit_waiting', 'Waiting') : t('autoedit_analyzing', 'Analyzing')}`;
   return (
     <div className="flex items-center gap-[8px] text-[14px] text-textItemBlur">
       <span className={clsx('w-[8px] h-[8px] rounded-full', color)} />
@@ -243,92 +261,141 @@ const Editing: FC<{ job: Job; send: Send; form: RenderSettings }> = ({ job, send
     }
   };
 
+  const [filter, setFilter] = useState('all');
+  const visible = useMemo(() => {
+    if (filter === 'all') return job.sentences;
+    const ids = filter === 'cut' ? removed : new Set(retakes);
+    return job.sentences.filter((sentence) => ids.has(sentence.id));
+  }, [filter, job.sentences, removed, retakes]);
   const src = job.sources[source]?.url || undefined;
 
+  const cutMs = edit.sourceDurationMs - edit.durationMs;
+  const totalMs = previewData?.durationMs ?? edit.durationMs;
+
   return (
-    <div className="flex flex-col gap-[16px]">
-      <div className={clsx(card, 'flex flex-col gap-[14px]')}>
-        <div className="flex items-center gap-[6px]">
-          {(['final', 'source'] as const).map((k) => (
-            <button
-              key={k}
-              onClick={() => {
-                if (k === 'final') video.current?.pause();
-                else playerRef.current?.pause();
-                setTab(k);
-              }}
-              className={clsx(
-                'h-[30px] px-[12px] rounded-[8px] text-[13px] border whitespace-nowrap',
-                tab === k ? 'bg-btnPrimary text-white border-btnPrimary font-[600]' : 'bg-btnSimple border-newTableBorder hover:bg-boxFocused'
-              )}
-            >
-              {k === 'final' ? t('autoedit_final_preview', 'Final video') : t('autoedit_source_clips', 'Source clips')}
-            </button>
-          ))}
-          <span className="flex-1" />
-          {tab === 'final' && previewData ? (
-            <span className="text-[12px] text-textItemBlur">
-              {previewData.width}×{previewData.height} · {t('autoedit_preview_note', 'preview — loudness is applied when rendering')}
-            </span>
-          ) : null}
-        </div>
-        {tab === 'final' ? (
-          previewData ? (
-            <div className="flex flex-col gap-[10px] items-center">
-              <PreviewPlayer
-                playerRef={playerRef}
-                onFrame={onFrame}
-                data={previewData}
-                fit={form.fit}
-                showCaptions={form.captions}
-                captionOverrides={{ position: form.position, highlightColor: form.highlightColor, uppercase: form.uppercase }}
-              />
-              <div className="w-full">
+    <>
+      <div className={clsx(card, 'col-start-1 row-start-1 min-w-0 overflow-hidden')}>
+        <div className="p-[18px] flex flex-col gap-[14px]">
+          <div className="flex flex-wrap items-center gap-[6px]">
+            {(['final', 'source'] as const).map((k) => (
+              <button
+                key={k}
+                aria-pressed={tab === k}
+                onClick={() => {
+                  if (k === 'final') {
+                    video.current?.pause();
+                    stopPreview();
+                  } else playerRef.current?.pause();
+                  setTab(k);
+                }}
+                className={clsx(
+                  'h-[32px] px-[12px] rounded-[8px] text-[13px] whitespace-nowrap',
+                  tab === k ? 'bg-btnSimple font-[600]' : 'text-textItemBlur hover:bg-boxHover'
+                )}
+              >
+                {k === 'final' ? t('autoedit_final_preview', 'Final video') : t('autoedit_source_clips', 'Source clips')}
+              </button>
+            ))}
+            <span className="flex-1" />
+            {tab === 'final' && previewData ? (
+              <span
+                className="text-[12px] text-textItemBlur"
+                title={t('autoedit_preview_note', 'preview — loudness is applied when rendering')}
+              >
+                {previewData.width}×{previewData.height}
+              </span>
+            ) : null}
+            {tab === 'source' ? (
+              <button
+                className={button}
+                onClick={() => {
+                  if (previewing) {
+                    video.current?.pause();
+                    stopPreview();
+                  } else {
+                    startPreview();
+                  }
+                }}
+              >
+                {previewing ? t('autoedit_stop', 'Stop') : t('autoedit_preview_cut', 'Preview cut')}
+              </button>
+            ) : null}
+          </div>
+          {tab === 'final' ? (
+            previewData ? (
+              <div className="flex flex-col gap-[12px]">
+                <div className="flex justify-center rounded-[10px] bg-newBgColor p-[10px]">
+                  <PreviewPlayer
+                    playerRef={playerRef}
+                    onFrame={onFrame}
+                    data={previewData}
+                    fit={form.fit}
+                    showCaptions={form.captions}
+                    captionOverrides={{ position: form.position, highlightColor: form.highlightColor, uppercase: form.uppercase }}
+                  />
+                </div>
+                <div className="flex items-baseline gap-[6px] tabular-nums">
+                  <span className="text-[18px] font-[700]">{formatShort(currentMs)}</span>
+                  <span className="text-[14px] text-textItemBlur">/ {formatShort(totalMs)}</span>
+                  <span className="flex-1" />
+                  {cutMs >= 500 ? (
+                    <span className="text-[14px] font-[600]">−{Math.round(cutMs / 1000)}s</span>
+                  ) : null}
+                </div>
                 <Timeline data={previewData} currentMs={currentMs} onSeek={(ms) => seekFinal(ms)} />
               </div>
-            </div>
-          ) : (
-            <div className="w-full aspect-video bg-black rounded-[10px] flex items-center justify-center text-textItemBlur text-[13px]">
-              {t('autoedit_preview_loading', 'Preparing the preview…')}
-            </div>
-          )
-        ) : null}
-        <video
-          ref={video}
-          src={src}
-          controls
-          playsInline
-          preload="metadata"
-          onTimeUpdate={onTime}
-          className={clsx('w-full max-h-[360px] bg-black rounded-[10px]', tab !== 'source' && 'hidden')}
-        />
-        <div className="flex flex-wrap items-center gap-[10px]">
-          <div className="text-[22px] font-[700]">
-            <span className="text-[16px] font-[500] text-textItemBlur">{formatTime(edit.sourceDurationMs)} → </span>
-            {formatTime(edit.durationMs)}
-          </div>
-          <div className="text-[13px] text-textItemBlur flex-1">
-            {edit.segments.length} {t('autoedit_pieces', 'pieces')} · −{formatTime(edit.removed.pausesMs)}{' '}
-            {t('autoedit_pauses', 'pauses')}
-            {edit.options.removeFillers ? ` · ${edit.removed.fillers} ${t('autoedit_fillers', 'fillers')}` : ''}
-            {edit.removed.sentences.length
-              ? ` · ${edit.removed.sentences.length} ${t('autoedit_sentences', 'sentences')}`
-              : ''}
-          </div>
-          <button
-            className={clsx(button, tab !== 'source' && 'hidden')}
-            onClick={() => {
-              if (previewing) {
-                video.current?.pause();
-                stopPreview();
-              } else {
-                startPreview();
-              }
-            }}
-          >
-            {previewing ? `■ ${t('autoedit_stop', 'Stop')}` : `▶ ${t('autoedit_preview_cut', 'Preview cut')}`}
-          </button>
+            ) : (
+              <div className="w-full aspect-video bg-newBgColor rounded-[10px] flex items-center justify-center text-textItemBlur text-[13px]">
+                {t('autoedit_preview_loading', 'Preparing the preview…')}
+              </div>
+            )
+          ) : null}
+          <video
+            ref={video}
+            src={src}
+            controls
+            playsInline
+            preload="metadata"
+            onTimeUpdate={onTime}
+            className={clsx('w-full max-h-[460px] bg-black rounded-[10px]', tab !== 'source' && 'hidden')}
+          />
         </div>
+        <Disclosure
+          className="border-t border-newTableBorder"
+          title={
+            cutMs >= 500
+              ? `${Math.round(cutMs / 1000)}s ${t('autoedit_removed', 'removed')}`
+              : t('autoedit_nothing_removed', 'Nothing removed')
+          }
+          hint={`${formatShort(edit.sourceDurationMs)} → ${formatShort(edit.durationMs)}`}
+        >
+          <dl className="grid grid-cols-[1fr_auto] gap-y-[6px] text-[13px]">
+            {(
+              [
+                [t('autoedit_pauses_shortened', 'Pauses shortened'), `−${formatTime(edit.removed.pausesMs)}`],
+                [t('autoedit_fillers_cut', 'Filler words cut'), edit.removed.fillers],
+                [t('autoedit_sentences_cut', 'Sentences cut'), edit.removed.sentences.length],
+                [t('autoedit_other_cuts', 'Other parts cut'), `−${formatTime(edit.removed.manualMs)}`],
+                [t('autoedit_pieces_left', 'Pieces in the final video'), edit.segments.length],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-textItemBlur">{label}</dt>
+                <dd className="text-end tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Disclosure>
+        <Disclosure
+          className="border-t border-newTableBorder"
+          title={t('autoedit_adjust_cuts', 'Adjust cuts')}
+          hint={
+            retakes.some((r) => !removed.has(r))
+              ? `${t('autoedit_likely_retakes', 'Likely retakes')}: ${retakes.filter((r) => !removed.has(r)).length}`
+              : undefined
+          }
+        >
+          <div className="flex flex-col gap-[14px]">
         <div className="grid grid-cols-[auto_1fr_auto] items-center gap-[10px] text-[14px]">
           <span>{t('autoedit_shorten_pauses', 'Shorten pauses over')}</span>
           <input
@@ -350,6 +417,7 @@ const Editing: FC<{ job: Job; send: Send; form: RenderSettings }> = ({ job, send
             <input
               type="checkbox"
               checked={edit.options.removeFillers}
+              className="accent-[var(--new-btn-primary)]"
               onChange={(e) => send('/cuts', { removeFillers: e.target.checked })}
             />
             {t('autoedit_cut_fillers', 'Cut filler words (um, uh…)')}
@@ -365,35 +433,54 @@ const Editing: FC<{ job: Job; send: Send; form: RenderSettings }> = ({ job, send
             </button>
           ) : null}
         </div>
+          </div>
+        </Disclosure>
       </div>
 
+      <div className="col-start-1 row-start-2 [@media(max-width:1180px)]:row-start-3 flex flex-col gap-[16px] min-w-0">
       {job.settings && job.settings.length ? (
-        <div className={card}>
-          <div className="text-[15px] font-[600]">{t('autoedit_settings', 'Settings')}</div>
-          <div className="text-[13px] text-textItemBlur mb-[6px]">
-            {t('autoedit_settings_help', 'Effects, text and audio — set by bots through the Postiz MCP; used in every render.')}
-          </div>
-          <ul className="text-[13px] flex flex-col gap-[2px]">
-            {job.settings.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+        <div className={clsx(card, 'overflow-hidden')}>
+          <Disclosure title={t('autoedit_bot_settings', 'Bot settings')} hint={job.settings.join(' · ')}>
+            <div className="text-[13px] text-textItemBlur mb-[8px]">
+              {t('autoedit_bot_settings_help', 'Effects, text and audio set by your bots. Used in every render.')}
+            </div>
+            <ul className="text-[13px] flex flex-col gap-[4px]">
+              {job.settings.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </Disclosure>
         </div>
       ) : null}
-      <div className={card}>
+      <div className={clsx(card, 'p-[18px]')}>
         <div className="text-[15px] font-[600]">{t('autoedit_transcript', 'Transcript')}</div>
         <div className="text-[13px] text-textItemBlur mb-[10px]">
           {t('autoedit_transcript_help', 'Untick sentences to cut them (slow parts, retakes, off-topic). Click a line to hear it.')}
         </div>
+        {job.sentences.length > 0 && (
+          <div className="flex flex-wrap gap-2 mb-3">
+            {[
+              ['all', t('autoedit_all', 'All'), job.sentences.length],
+              ['cut', t('autoedit_cut', 'Cut'), removed.size],
+              ['retakes', t('autoedit_retakes', 'Retakes'), retakes.length],
+            ].map(([key, label, count]) => (
+              <button key={key} aria-pressed={filter === key} onClick={() => setFilter(String(key))}
+                className={clsx(button, filter === key && 'ring-1 ring-[#612BD3]')}>
+                {label} ({count})
+              </button>
+            ))}
+          </div>
+        )}
+        {!visible.length && job.sentences.length > 0 && <small>{t('autoedit_filter_empty', 'No matching sentences')}</small>}
         {job.sentences.length === 0 ? (
           <div className="text-textItemBlur">
             {t('autoedit_no_speech', 'No speech found — pauses are still cut by loudness.')}
           </div>
         ) : null}
         <div className="flex flex-col gap-[2px] max-h-[60vh] overflow-y-auto pe-[4px]">
-          {job.sentences.map((s, i) => {
+          {visible.map((s, i) => {
             const cut = removed.has(s.id);
-            const newSource = job.sources.length > 1 && (i === 0 || job.sentences[i - 1].source !== s.source);
+            const newSource = job.sources.length > 1 && (i === 0 || visible[i - 1].source !== s.source);
             return (
               <div key={s.id}>
                 {newSource ? (
@@ -404,12 +491,13 @@ const Editing: FC<{ job: Job; send: Send; form: RenderSettings }> = ({ job, send
                 <div
                   onClick={() => playSentence(s)}
                   className={clsx(
-                    'grid grid-cols-[22px_40px_96px_1fr] gap-[8px] items-start px-[8px] py-[7px] rounded-[8px] cursor-pointer hover:bg-boxFocused',
-                    (playing === s.id || liveSentence === s.id) && 'bg-boxFocused'
+                    'grid grid-cols-[20px_34px_92px_minmax(0,1fr)] mobile:grid-cols-[20px_1fr] min-h-[48px] gap-[8px] items-start px-[8px] py-[7px] rounded-[8px] cursor-pointer text-[14px]',
+                    playing === s.id || liveSentence === s.id ? 'bg-[#612BD3]/20' : 'hover:bg-boxHover'
                   )}
                 >
                   <input
                     type="checkbox"
+                    aria-label={`${t('autoedit_keep', 'Keep sentence')} ${s.id}`}
                     checked={!cut}
                     onClick={(e) => e.stopPropagation()}
                     onChange={() => {
@@ -417,33 +505,40 @@ const Editing: FC<{ job: Job; send: Send; form: RenderSettings }> = ({ job, send
                       cut ? next.delete(s.id) : next.add(s.id);
                       saveRemoved(next, 500);
                     }}
-                    className="mt-[3px]"
+                    className="mt-[3px] accent-[var(--new-btn-primary)]"
                   />
-                  <span className="text-textItemBlur">#{s.id}</span>
+                  <span className="mobile:hidden text-textItemBlur">#{s.id}</span>
                   <span className="text-[12px] text-textItemBlur pt-[2px]">
                     {formatTime(s.startMs)}–{formatTime(s.endMs)}
                   </span>
-                  <span className={clsx(cut && 'line-through opacity-50')}>
+                  <button
+                    className={clsx('mobile:col-start-2 break-words text-start', cut && 'line-through opacity-60')}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      playSentence(s);
+                    }}
+                  >
                     {s.text}
                     {s.flags.map((f) => (
                       <span
                         key={f}
                         className={clsx(
                           'ms-[6px] text-[11px] px-[7px] py-[1px] rounded-full',
-                          f.startsWith('retake-of-') ? 'bg-red-500/20 text-red-300' : 'bg-yellow-500/20 text-yellow-300'
+                          f.startsWith('retake-of-') ? 'bg-red-500/20 text-red-500' : 'bg-yellow-500/20 text-yellow-600'
                         )}
                       >
                         {f.startsWith('retake-of-') ? `${t('autoedit_retake_of', 'retake of')} #${f.slice(10)}` : f}
                       </span>
                     ))}
-                  </span>
+                  </button>
                 </div>
               </div>
             );
           })}
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 };
 
@@ -456,14 +551,15 @@ const Segmented = <T extends string>({
   options: [T, string][];
   onChange: (v: T) => void;
 }) => (
-  <div className="inline-flex rounded-[8px] border border-newTableBorder overflow-hidden">
+  <div className="flex rounded-[8px] border border-newTableBorder overflow-hidden">
     {options.map(([v, label]) => (
       <button
         key={v}
+        aria-pressed={v === value}
         onClick={() => onChange(v)}
         className={clsx(
-          'px-[12px] h-[34px] text-[13px] border-e border-newTableBorder last:border-e-0',
-          v === value ? 'bg-btnPrimary text-white font-[600]' : 'bg-btnSimple hover:bg-boxFocused'
+          'flex-1 px-[4px] h-[34px] text-[12px] whitespace-nowrap border-e border-newTableBorder last:border-e-0',
+          v === value ? 'bg-btnPrimary text-white font-[600]' : 'bg-btnSimple hover:bg-boxHover'
         )}
       >
         {label}
@@ -508,16 +604,17 @@ const RenderForm: FC<{ send: Send; form: RenderSettings; setForm: (f: RenderSett
     setBusy(false);
   };
 
+  const label = 'text-[13px] text-textItemBlur';
   return (
-    <div className={clsx(card, 'flex flex-col gap-[12px]')}>
-      <div className="text-[15px] font-[600]">{t('autoedit_render', 'Render')}</div>
-      <div className="flex flex-col gap-[4px]">
-        <div className="text-[13px] text-textItemBlur">{t('autoedit_format', 'Format')}</div>
+    <div className={clsx(card, 'p-[18px] flex flex-col gap-[14px]')}>
+      <div className="text-[15px] font-[600]">{t('autoedit_review_render', 'Review & render')}</div>
+      <div className="flex flex-col gap-[6px]">
+        <div className={label}>{t('autoedit_format', 'Format')}</div>
         <Segmented
           value={aspect}
           onChange={setAspect}
           options={[
-            ['9:16', '9:16 Reels'],
+            ['9:16', '9:16'],
             ['1:1', '1:1'],
             ['4:5', '4:5'],
             ['16:9', '16:9'],
@@ -525,9 +622,9 @@ const RenderForm: FC<{ send: Send; form: RenderSettings; setForm: (f: RenderSett
           ]}
         />
       </div>
-      <div className="flex flex-col gap-[4px]">
-        <div className="text-[13px] text-textItemBlur">
-          {t('autoedit_fit_help', "If the picture doesn't match the format")}
+      <div className="flex flex-col gap-[6px]">
+        <div className={label} title={t('autoedit_fit_help', "If the picture doesn't match the format")}>
+          {t('autoedit_fit', 'Fit')}
         </div>
         <Segmented
           value={fit}
@@ -539,46 +636,98 @@ const RenderForm: FC<{ send: Send; form: RenderSettings; setForm: (f: RenderSett
           ]}
         />
       </div>
-      <label className="flex items-center gap-[6px] text-[14px] cursor-pointer">
-        <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} />
-        {t('autoedit_burn_captions', 'Burn in word-by-word captions')}
+      <label className="flex items-center justify-between gap-[8px] text-[14px] cursor-pointer border-t border-newTableBorder pt-[14px]">
+        {t('autoedit_captions_title', 'Captions')}
+        <input
+          type="checkbox"
+          checked={captions}
+          onChange={(e) => setCaptions(e.target.checked)}
+          className="w-[16px] h-[16px] accent-[var(--new-btn-primary)]"
+        />
       </label>
       {captions ? (
-        <div className="flex flex-wrap items-center gap-[10px] text-[14px]">
-          <Segmented
-            value={position}
-            onChange={setPosition}
-            options={[
-              ['top', t('autoedit_top', 'Top')],
-              ['middle', t('autoedit_middle', 'Middle')],
-              ['bottom', t('autoedit_bottom', 'Bottom')],
-            ]}
-          />
-          <label className="flex items-center gap-[6px]">
-            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="w-[36px] h-[30px] bg-transparent" />
-            {t('autoedit_highlight', 'Highlight')}
+        <>
+          <div className="flex flex-col gap-[6px]">
+            <div className={label}>{t('autoedit_position', 'Position')}</div>
+            <Segmented
+              value={position}
+              onChange={setPosition}
+              options={[
+                ['top', t('autoedit_top', 'Top')],
+                ['middle', t('autoedit_middle', 'Middle')],
+                ['bottom', t('autoedit_bottom', 'Bottom')],
+              ]}
+            />
+          </div>
+          <label className={clsx(label, 'flex items-center justify-between cursor-pointer')}>
+            {t('autoedit_highlight_color', 'Highlight color')}
+            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="w-[36px] h-[28px] bg-transparent cursor-pointer" />
           </label>
-          <label className="flex items-center gap-[6px] cursor-pointer">
-            <input type="checkbox" checked={uppercase} onChange={(e) => setUppercase(e.target.checked)} />
-            CAPS
+          <label className={clsx(label, 'flex items-center justify-between cursor-pointer')}>
+            {t('autoedit_all_caps', 'All caps')}
+            <input
+              type="checkbox"
+              checked={uppercase}
+              onChange={(e) => setUppercase(e.target.checked)}
+              className="w-[16px] h-[16px] accent-[var(--new-btn-primary)]"
+            />
           </label>
-        </div>
+        </>
       ) : null}
-      <div className="flex items-center gap-[10px]">
-        <button className={primary} disabled={busy} onClick={render}>
-          {t('autoedit_render', 'Render')}
-        </button>
-        <span className="text-[13px] text-textItemBlur">{t('autoedit_render_once', 'Render once per format.')}</span>
-      </div>
+      <button className={clsx(primary, 'w-full')} disabled={busy} onClick={render}>
+        {t('autoedit_render_video', 'Render video')}
+      </button>
     </div>
   );
 };
 
-const RenderCard: FC<{ render: RenderRecord; send: Send }> = ({ render: r, send }) => {
+/** Renders as short rows, newest first; one opens at a time. */
+const Renders: FC<{ job: Job; send: Send }> = ({ job, send }) => {
+  const t = useT();
+  const [openId, setOpenId] = useState<string | null>(null);
+  // a render that finishes while you are here opens itself: watching it is the next step
+  const seen = useRef<Record<string, RenderRecord['status']>>({});
+  useEffect(() => {
+    for (const r of job.renders) {
+      const before = seen.current[r.id];
+      if (r.status === 'done' && (before === 'queued' || before === 'rendering')) setOpenId(r.id);
+      seen.current[r.id] = r.status;
+    }
+  }, [job.renders]);
+
+  if (!job.renders.length) return null;
+  return (
+    <div className={clsx(card, 'overflow-hidden')}>
+      <div className="px-[18px] pt-[16px] pb-[8px] text-[15px] font-[600]">
+        {t('autoedit_previous_renders', 'Previous renders')}
+      </div>
+      {job.renders
+        .map((r, i) => (
+          <RenderRow
+            key={r.id}
+            render={r}
+            version={i + 1}
+            send={send}
+            open={openId === r.id}
+            onToggle={() => setOpenId(openId === r.id ? null : r.id)}
+          />
+        ))
+        .reverse()}
+    </div>
+  );
+};
+
+const RenderRow: FC<{ render: RenderRecord; version: number; send: Send; open: boolean; onToggle: () => void }> = ({
+  render: r,
+  version,
+  send,
+  open,
+  onToggle,
+}) => {
   const t = useT();
   const api = useAutoEdit();
   const toaster = useToaster();
-  const { data: channels } = useSWR<Channel[]>(r.status === 'done' && !r.postiz ? 'autoedit-channels' : null, () =>
+  const { data: channels } = useSWR<Channel[]>(open && r.status === 'done' && !r.postiz ? 'autoedit-channels' : null, () =>
     api<Channel[]>('/channels')
   );
   const [picked, setPicked] = useState<string[]>([]);
@@ -602,31 +751,51 @@ const RenderCard: FC<{ render: RenderRecord; send: Send }> = ({ render: r, send 
     setSending(false);
   };
 
+  const busy = r.status === 'queued' || r.status === 'rendering';
+  const canOpen = r.status === 'done' && !!r.previewUrl;
+
   return (
-    <div className={clsx(card, 'flex flex-col gap-[10px]')}>
-      <div className="flex items-center gap-[8px] text-[14px]">
-        <span className={clsx('w-[8px] h-[8px] rounded-full', dot)} />
-        <span className="font-[600] flex-1">
-          {r.kind === 'clip' ? `${t('autoedit_clip_render', 'Clip')}${r.label ? ` "${r.label}"` : ''} · ` : ''}
-          {r.aspect} · {r.fit}
-          {r.captions ? ` · ${t('autoedit_captions', 'captions')}` : ''}
+    <div className="border-t border-newTableBorder">
+      <button
+        type="button"
+        disabled={!canOpen}
+        aria-expanded={canOpen ? open : undefined}
+        onClick={onToggle}
+        className="w-full min-h-[48px] px-[18px] py-[8px] flex items-center gap-[10px] text-start text-[13px] enabled:hover:bg-boxHover"
+      >
+        <span className={clsx('w-[8px] h-[8px] rounded-full shrink-0', dot)} />
+        <span className="flex-1 min-w-0">
+          <span className="block truncate font-[600] text-[14px]">
+            v{version}
+            {r.durationMs ? ` · ${formatShort(r.durationMs)}` : ''}
+            {r.kind === 'clip' ? ` · ${r.label || t('autoedit_clip_render', 'Clip')}` : ''}
+          </span>
+          <span className="block truncate text-[12px] text-textItemBlur">
+            {r.aspect}
+            {r.captions ? ` · ${t('autoedit_captions', 'captions')}` : ''}
+            {r.postiz ? ` · ${t('autoedit_in_media_short', 'in Media')}` : ''}
+          </span>
         </span>
-        <span className="text-textItemBlur text-[13px]">
-          {r.status === 'done'
-            ? `${r.width}×${r.height} · ${formatTime(r.durationMs)}`
-            : r.status === 'failed'
-            ? t('autoedit_failed_short', 'Failed')
-            : `${r.status} ${r.progress}%`}
-        </span>
-      </div>
-      {r.status === 'failed' ? <div className="text-red-400 text-[13px]">{r.error}</div> : null}
-      {r.status === 'queued' || r.status === 'rendering' ? (
-        <div className="h-[6px] rounded-full bg-btnSimple overflow-hidden">
+        {canOpen ? (
+          <Icon name="chevron" className={clsx('text-textItemBlur transition-transform', open && 'rotate-90')} />
+        ) : (
+          <span className="text-textItemBlur">
+            {r.status === 'failed'
+              ? t('autoedit_failed_short', 'Failed')
+              : r.status === 'queued'
+              ? t('autoedit_waiting', 'Waiting')
+              : `${r.progress}%`}
+          </span>
+        )}
+      </button>
+      {r.status === 'failed' ? <div className="px-[18px] pb-[14px] text-red-500 text-[13px]">{r.error}</div> : null}
+      {busy ? (
+        <div className="mx-[18px] mb-[14px] h-[6px] rounded-full bg-btnSimple overflow-hidden">
           <div className="h-full bg-btnPrimary transition-all" style={{ width: `${r.progress}%` }} />
         </div>
       ) : null}
-      {r.status === 'done' && r.previewUrl ? (
-        <>
+      {open && canOpen ? (
+        <div className="px-[18px] pt-[4px] pb-[18px] flex flex-col gap-[10px]">
           <video
             src={r.previewUrl}
             poster={r.thumbUrl || undefined}
@@ -639,8 +808,8 @@ const RenderCard: FC<{ render: RenderRecord; send: Send }> = ({ render: r, send 
             {t('autoedit_download', 'Download')}
           </a>
           {r.postiz ? (
-            <div className="text-green-400 text-[13px]">
-              ✓{' '}
+            <div className="text-green-600 text-[13px] flex items-center gap-[6px]">
+              <Icon name="check" />
               {r.postiz.postGroup
                 ? t('autoedit_in_media_draft', 'In Media, with a draft post — schedule it from the calendar.')
                 : t('autoedit_in_media', 'In Media.')}
@@ -659,6 +828,7 @@ const RenderCard: FC<{ render: RenderRecord; send: Send }> = ({ render: r, send 
                         <input
                           type="checkbox"
                           checked={picked.includes(c.id)}
+                          className="accent-[var(--new-btn-primary)]"
                           onChange={(e) =>
                             setPicked((p) => (e.target.checked ? [...p, c.id] : p.filter((x) => x !== c.id)))
                           }
@@ -683,7 +853,7 @@ const RenderCard: FC<{ render: RenderRecord; send: Send }> = ({ render: r, send 
               </div>
             </div>
           )}
-        </>
+        </div>
       ) : null}
     </div>
   );

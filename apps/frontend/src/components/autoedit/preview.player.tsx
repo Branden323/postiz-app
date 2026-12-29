@@ -55,7 +55,12 @@ export const PreviewPlayer: React.FC<
       doubleClickToFullscreen
       spaceKeyToPlayOrPause
       acknowledgeRemotionLicense
-      style={{ width: '100%', maxHeight: 460, aspectRatio: `${data.width} / ${data.height}`, borderRadius: 10, background: 'black' }}
+      style={{
+        width: `min(100%, calc(min(56vh, 520px) * ${data.width / data.height}))`,
+        aspectRatio: `${data.width} / ${data.height}`,
+        borderRadius: 10,
+        background: 'black',
+      }}
     />
   );
 };

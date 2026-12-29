@@ -657,7 +657,9 @@ export const MediaBox: FC<{
                         title={t('autoedit_edit_video', 'Edit this video')}
                         className="absolute top-[10px] start-[10px] z-[100] flex items-center gap-[4px] rounded-full bg-[#612BD3] px-[10px] py-[4px] text-[12px] font-[600] text-white shadow hover:scale-105 transition-transform"
                       >
-                        ✂ {t('autoedit_edit', 'Edit')}
+                        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none">
+                          <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M8 8l13 13M8 16L21 3" />
+                        </svg> {t('autoedit_edit', 'Edit')}
                       </Link>
                     ) : null}
                     <div

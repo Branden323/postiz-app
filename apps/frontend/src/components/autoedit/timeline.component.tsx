@@ -3,12 +3,20 @@
 // AutoEdit (fork addition): the final video as a strip — one block per piece,
 // coloured by clip, with the title card, speed changes, zoom and muted parts
 // marked; text overlays on a second row; a playhead. Click to jump there.
-import { FC, useRef } from 'react';
+import { FC, ReactNode, useRef } from 'react';
 import clsx from 'clsx';
 import { formatTime, type PreviewData } from './autoedit.api';
+import { Icon } from './ui';
 
 // no purple: that colour is the title card
 const COLORS = ['#22B8CF', '#F59F00', '#51CF66', '#FF6B6B', '#339AF0', '#FCC419', '#20C997', '#FF922B'];
+
+const LegendItem: FC<{ mark: ReactNode; children: ReactNode }> = ({ mark, children }) => (
+  <span className="flex items-center gap-[4px]">
+    {mark}
+    {children}
+  </span>
+);
 
 export const Timeline: FC<{ data: PreviewData; currentMs: number; onSeek: (ms: number) => void }> = ({ data, currentMs, onSeek }) => {
   const strip = useRef<HTMLDivElement>(null);
@@ -33,7 +41,7 @@ export const Timeline: FC<{ data: PreviewData; currentMs: number; onSeek: (ms: n
             const label =
               p.kind === 'title'
                 ? 'Title'
-                : [`${p.source + 1}`, p.speed !== 1 ? `${p.speed}×` : '', p.zoom > 1.001 ? '🔍' : '', p.muted ? '🔇' : ''].filter(Boolean).join(' ');
+                : [`${p.source + 1}`, p.speed !== 1 ? `${p.speed}×` : ''].filter(Boolean).join(' ');
             const title =
               p.kind === 'title'
                 ? `Title card ${formatTime(p.outStartMs)}–${formatTime(p.outEndMs)}`
@@ -53,7 +61,13 @@ export const Timeline: FC<{ data: PreviewData; currentMs: number; onSeek: (ms: n
                     p.kind === 'video' && p.speed !== 1 ? 'repeating-linear-gradient(135deg, rgba(255,255,255,0.18) 0 4px, transparent 4px 9px)' : undefined,
                 }}
               >
-                {w > 2.5 ? label : ''}
+                {w > 2.5 ? (
+                  <span className="flex items-center gap-[3px] h-full">
+                    {label}
+                    {p.kind === 'video' && p.zoom > 1.001 ? <Icon name="zoom" size={11} /> : null}
+                    {p.kind === 'video' && p.muted ? <Icon name="mute" size={11} /> : null}
+                  </span>
+                ) : null}
               </div>
             );
           })}
@@ -74,7 +88,7 @@ export const Timeline: FC<{ data: PreviewData; currentMs: number; onSeek: (ms: n
           </div>
         ) : null}
         {/* playhead */}
-        <div className="absolute top-[-3px] bottom-[-3px] w-[2px] bg-white shadow pointer-events-none" style={{ left: pct(currentMs) }} />
+        <div className="absolute top-[-3px] bottom-[-3px] w-[2px] bg-newTextColor shadow pointer-events-none" style={{ left: pct(currentMs) }} />
       </div>
       <div className="relative h-[14px] text-[10px] text-textItemBlur">
         {ticks.map((t) => (
@@ -90,11 +104,11 @@ export const Timeline: FC<{ data: PreviewData; currentMs: number; onSeek: (ms: n
             {i + 1}. {s.name.length > 24 ? `${s.name.slice(0, 22)}…` : s.name}
           </span>
         ))}
-        {data.titleCard ? <span>🟪 title card</span> : null}
+        {data.titleCard ? <LegendItem mark={<span className="w-[10px] h-[10px] rounded-[2px] bg-[#612BD3]" />}>title card</LegendItem> : null}
         {data.pieces.some((p) => p.kind === 'video' && p.speed !== 1) ? <span>▨ speed change</span> : null}
-        {data.pieces.some((p) => p.kind === 'video' && p.zoom > 1.001) ? <span>🔍 zoom</span> : null}
-        {data.pieces.some((p) => p.kind === 'video' && p.muted) ? <span>🔇 muted</span> : null}
-        {data.overlays.length ? <span>🟨 text overlay</span> : null}
+        {data.pieces.some((p) => p.kind === 'video' && p.zoom > 1.001) ? <LegendItem mark={<Icon name="zoom" size={11} />}>zoom</LegendItem> : null}
+        {data.pieces.some((p) => p.kind === 'video' && p.muted) ? <LegendItem mark={<Icon name="mute" size={11} />}>muted</LegendItem> : null}
+        {data.overlays.length ? <LegendItem mark={<span className="w-[10px] h-[10px] rounded-[2px] bg-yellow-400" />}>text overlay</LegendItem> : null}
       </div>
     </div>
   );

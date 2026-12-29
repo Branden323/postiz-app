@@ -2,11 +2,12 @@
 
 // AutoEdit (fork addition): shows whether a bot is connected (has used the
 // editing tools through the Postiz MCP recently) and how to connect one.
-import { FC, useState } from 'react';
+import { FC, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { ActivitySummary, ago, toolLabel, useAutoEdit } from './autoedit.api';
+import { button, Icon } from './ui';
 
 export const BotStatus: FC = () => {
   const t = useT();
@@ -67,29 +68,57 @@ export const BotStatus: FC = () => {
   );
 };
 
-/** This edit's recent bot actions. */
-export const EditActivity: FC<{ id: string }> = ({ id }) => {
+/** Header button with this edit's recent bot actions in a panel. */
+export const BotActivityButton: FC<{ id: string }> = ({ id }) => {
   const t = useT();
   const api = useAutoEdit();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const { data } = useSWR<ActivitySummary>(['autoedit-activity', id], () => api<ActivitySummary>(`/activity?editId=${id}`), {
     refreshInterval: 8000,
   });
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
   if (!data?.recent.length) return null;
   return (
-    <div className="rounded-[12px] border border-newTableBorder bg-newBgColorInner p-[18px]">
-      <div className="text-[15px] font-[600] mb-[8px]">🤖 {t('autoedit_bot_activity', 'Bot activity')}</div>
-      <ul className="flex flex-col gap-[4px] text-[13px] max-h-[220px] overflow-y-auto">
-        {data.recent.slice(0, 15).map((a, i) => (
-          <li key={i} className="flex gap-[8px]">
-            <span className="text-textItemBlur w-[80px] shrink-0">{ago(a.at)}</span>
-            <span className="font-[600] shrink-0">{a.client}</span>
-            <span className={clsx(a.ok ? '' : 'text-red-400')}>
-              {toolLabel(a.tool)}
-              {a.ok ? '' : ` (${t('autoedit_failed_short', 'Failed').toLowerCase()})`}
-            </span>
-          </li>
-        ))}
-      </ul>
+    <div ref={root} className="relative shrink-0">
+      <button aria-expanded={open} onClick={() => setOpen(!open)} className={clsx(button, 'flex items-center gap-[6px]')}>
+        <Icon name="bot" />
+        {t('autoedit_bot_activity', 'Bot activity')} ({data.recent.length})
+      </button>
+      {open ? (
+        <ul className="absolute end-0 top-[42px] z-[200] w-[340px] max-w-[calc(100vw-40px)] max-h-[320px] overflow-y-auto rounded-[12px] border border-newTableBorder bg-newBgColorInner shadow-menu p-[14px] flex flex-col gap-[10px] text-[13px]">
+          {data.recent.map((a, i) => (
+            <li key={i} className="flex gap-[10px]">
+              <span className={clsx('mt-[6px] w-[7px] h-[7px] rounded-full shrink-0', a.ok ? 'bg-green-500' : 'bg-red-500')} />
+              <span className="flex-1 min-w-0">
+                <span className="block first-letter:uppercase">
+                  {toolLabel(a.tool)}
+                  {a.ok ? '' : ` — ${t('autoedit_failed_short', 'Failed').toLowerCase()}`}
+                </span>
+                <span className="text-textItemBlur text-[12px]">
+                  {a.client} · {ago(a.at)}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 };

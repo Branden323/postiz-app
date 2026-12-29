@@ -29,6 +29,8 @@ export type EditSummary = {
   renders: number;
   /** The bot that started this edit (null = started on this page). */
   createdBy?: string | null;
+  /** The first clip, for the list's thumbnail (older AutoEdit services don't send it). */
+  thumbVideoUrl?: string | null;
 };
 
 export type ActivityItem = { at: string; client: string; tool: string; editId: string | null; ok: boolean };
@@ -166,6 +168,13 @@ export const formatTime = (ms: number | null | undefined) => {
   const t = ms / 1000;
   const m = Math.floor(t / 60);
   return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`;
+};
+
+/** "1:42" — whole seconds (rounded down, like the player's clock), for lists and headings. */
+export const formatShort = (ms: number | null | undefined) => {
+  if (ms === null || ms === undefined) return '–';
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
 /** GET/POST to /autoedit/*; throws with AutoEdit's error message. */

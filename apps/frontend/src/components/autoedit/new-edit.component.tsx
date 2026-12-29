@@ -18,6 +18,7 @@ export const NewEdit: FC<{ preselect: string | null; onStarted: (id: string) => 
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>(preselect ? [preselect] : []);
+  const [known, setKnown] = useState<Record<string, LibraryVideo>>({});
   const [starting, setStarting] = useState(false);
 
   useEffect(() => {
@@ -25,10 +26,16 @@ export const NewEdit: FC<{ preselect: string | null; onStarted: (id: string) => 
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { data: videos, error, isLoading } = useSWR<LibraryVideo[]>(
+  const { data: videos, error, isLoading, mutate } = useSWR<LibraryVideo[]>(
     ['autoedit-library', query],
     () => api<LibraryVideo[]>(`/library${query ? `?search=${encodeURIComponent(query)}` : ''}`)
   );
+
+  useEffect(() => {
+    if (videos?.length) setKnown((previous) => ({
+      ...previous, ...Object.fromEntries(videos.map((v) => [v.id, v])),
+    }));
+  }, [videos]);
 
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -50,33 +57,32 @@ export const NewEdit: FC<{ preselect: string | null; onStarted: (id: string) => 
       <div>
         <div className="text-[20px] font-[600]">{t('autoedit_new_edit', 'New edit')}</div>
         <div className="text-[14px] text-textItemBlur">
-          {t(
-            'autoedit_new_edit_help',
-            'Pick one long take or several short clips. They are merged in the order you click them; then pauses, filler words and the sentences you untick are cut.'
-          )}
+          {t('autoedit_pick_order', 'Choose videos in the order you want them to play.')}
         </div>
       </div>
       <input
+        aria-label={t('search_by_file_name', 'Search by file name')}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         placeholder={t('search_by_file_name', 'Search by file name')}
-        className="h-[40px] max-w-[360px] rounded-[8px] px-[12px] bg-input text-inputText border border-newTableBorder outline-none"
+        className="h-[40px] max-w-[360px] rounded-[8px] px-[12px] bg-input text-inputText border border-newTableBorder focus:ring-1 focus:ring-[#612BD3]"
       />
-      {error ? <div className="text-red-400">{String((error as Error).message)}</div> : null}
+      {error ? <div className="text-red-400">{String((error as Error).message)} <button className="underline" onClick={() => mutate()}>{t('autoedit_retry', 'Try again')}</button></div> : null}
       {isLoading ? (
         <div className="text-textItemBlur">{t('autoedit_loading_library', 'Loading the media library…')}</div>
       ) : null}
       {videos && videos.length === 0 ? (
         <div className="text-textItemBlur py-[40px] text-center">
-          {t('autoedit_no_videos', 'No videos in the media library yet — upload your raw clips in Media first.')}
+          {query ? t('autoedit_no_results', 'No matching videos. Try another filename.') : t('autoedit_no_videos', 'No videos in the media library yet — upload your raw clips in Media first.')}
         </div>
       ) : null}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-[12px]">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] mobile:grid-cols-2 gap-[16px]">
         {(videos || []).map((v) => {
           const index = selected.indexOf(v.id);
           return (
             <button
               key={v.id}
+              aria-pressed={index >= 0}
               onClick={() => toggle(v.id)}
               className={clsx(
                 'relative text-start rounded-[8px] overflow-hidden border-2 bg-btnSimple transition-colors',
@@ -88,7 +94,7 @@ export const NewEdit: FC<{ preselect: string | null; onStarted: (id: string) => 
                 preload="metadata"
                 muted
                 playsInline
-                className="w-full aspect-[16/10] object-cover bg-black pointer-events-none"
+                className="w-full aspect-video object-cover bg-black pointer-events-none"
               />
               {index >= 0 ? (
                 <span className="absolute top-[8px] start-[8px] min-w-[26px] h-[26px] px-[6px] rounded-full bg-btnPrimary text-white font-[700] flex items-center justify-center">
@@ -96,7 +102,7 @@ export const NewEdit: FC<{ preselect: string | null; onStarted: (id: string) => 
                 </span>
               ) : null}
               <div className="px-[10px] py-[8px] text-[12px]">
-                <div className="truncate">{v.name}</div>
+                <div className="truncate text-[14px] font-semibold">{v.name}</div>
                 <div className="text-textItemBlur">
                   {v.durationMs === null
                     ? t('autoedit_unreadable', 'unreadable')
@@ -109,11 +115,24 @@ export const NewEdit: FC<{ preselect: string | null; onStarted: (id: string) => 
           );
         })}
       </div>
-      <div className="sticky bottom-0 flex items-center gap-[12px] rounded-[12px] border border-newTableBorder bg-newBgColorInner px-[16px] py-[12px]">
-        <div className="flex-1 text-[14px] text-textItemBlur">
-          {selected.length
-            ? `${selected.length} ${t('autoedit_selected', 'selected — click again to remove')}`
-            : t('autoedit_click_order', 'Click videos in the order they should play.')}
+      <div className="sticky bottom-0 flex flex-wrap items-center gap-[12px] rounded-[12px] border border-newTableBorder bg-newBgColorInner px-[16px] py-[12px]">
+        <div className="flex-1 min-w-[140px] text-[14px]">
+          {selected.length ? (
+            <>
+              <strong>{selected.length} {t('autoedit_selection_count', 'selected')}</strong>
+              {selected.every((id) => known[id]?.durationMs != null) &&
+                ` · ${formatTime(selected.reduce((sum, id) => sum + (known[id].durationMs || 0), 0))}`}
+              <div className="flex gap-2 overflow-x-auto mt-1">
+                {selected.map((id, i) => (
+                  <button key={id} disabled={starting} onClick={() => toggle(id)}
+                    aria-label={`${t('autoedit_remove_selection', 'Remove from selection')} ${known[id]?.name || id}`}
+                    className="shrink-0 max-w-[180px] truncate rounded-[8px] bg-btnSimple px-2 py-1 text-[12px]">
+                    {i + 1}. {known[id]?.name || t('autoedit_clip', 'Clip')} ×
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : t('autoedit_click_order', 'Click videos in the order they should play.')}
         </div>
         <button
           disabled={!selected.length || starting}

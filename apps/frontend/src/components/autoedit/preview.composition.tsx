@@ -61,7 +61,8 @@ const VideoPiece: React.FC<{ src: string; trimBefore: number; speed: number; zoo
         trimBefore={trimBefore}
         playbackRate={speed}
         muted={muted}
-        style={{ width: '100%', height: '100%', objectFit: fit === 'crop' ? 'cover' : 'contain' }}
+        // positioned, or the blurred copy (also positioned) is painted over it
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: fit === 'crop' ? 'cover' : 'contain' }}
       />
     </AbsoluteFill>
   </AbsoluteFill>
