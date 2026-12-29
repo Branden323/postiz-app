@@ -37,7 +37,7 @@ Connecting:
 - **Claude Code / Desktop**: `https://postiz.mytonnelz.com/api/mcp/<Postiz API key>`
   (Settings → Developers → Public API), e.g.
   `claude mcp add --transport http postiz https://postiz.mytonnelz.com/api/mcp/<key>`
-- **claude.ai / ChatGPT**: add `https://postiz.mytonnelz.com/api/mcp-oauth-dynamic` as a custom connector and sign in with your Postiz account.
+- **claude.ai / ChatGPT**: add `https://postiz.mytonnelz.com/mcp-oauth-dynamic` as a custom connector and sign in with your Postiz account.
 
 Postiz Media accepts images and MP4 only, so background music is uploaded as an MP4 (a song with a still image).
 
