@@ -31,6 +31,8 @@ const PATHS = {
       <path d="M8 5v14M16 5v14M3 12h18" />
     </>
   ),
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
   check: <path d="m5 12 5 5 9-10" />,
   zoom: (
     <>

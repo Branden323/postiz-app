@@ -120,6 +120,38 @@ export class AutoEditController {
     return this.forward(res, `/edits/${this.id(id, ID)}/preview?aspect=${encodeURIComponent(a)}`);
   }
 
+  @Post('/edits/:id/name')
+  rename(
+    @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>
+  ) {
+    return this.forward(res, `/edits/${this.id(id, ID)}/name`, {
+      method: 'POST',
+      body: { name: body?.name },
+    });
+  }
+
+  @Post('/edits/:id/duplicate')
+  duplicate(
+    @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>
+  ) {
+    return this.forward(res, `/edits/${this.id(id, ID)}/duplicate`, {
+      method: 'POST',
+      body: { name: body?.name },
+    });
+  }
+
+  @Post('/edits/:id/delete')
+  remove(@Res({ passthrough: true }) res: Response, @Param('id') id: string) {
+    return this.forward(res, `/edits/${this.id(id, ID)}/delete`, {
+      method: 'POST',
+      body: {},
+    });
+  }
+
   @Post('/edits/:id/cuts')
   cuts(
     @Res({ passthrough: true }) res: Response,

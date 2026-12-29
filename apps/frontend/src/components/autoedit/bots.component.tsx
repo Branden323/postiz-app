@@ -36,7 +36,7 @@ export const BotStatus: FC = () => {
       </div>
       {active.length && lastAction ? (
         <div className="text-textItemBlur">
-          {t('autoedit_last_action', 'Last action')}: {toolLabel(lastAction.tool)} · {ago(lastAction.at)}
+          {toolLabel(lastAction.tool)} · {ago(lastAction.at)}
           {lastAction.ok ? '' : ` · ${t('autoedit_failed_short', 'Failed')}`}
         </div>
       ) : last ? (
@@ -44,8 +44,13 @@ export const BotStatus: FC = () => {
           {t('autoedit_last_bot', 'Last bot')}: {last.name} · {ago(last.lastSeenAt)}
         </div>
       ) : null}
-      <button onClick={() => setHelp(!help)} className="text-start text-textItemBlur underline hover:text-newTextColor">
-        {help ? t('autoedit_hide', 'Hide') : t('autoedit_how_connect', 'How to connect a bot')}
+      <button
+        aria-expanded={help}
+        onClick={() => setHelp(!help)}
+        className="flex items-center gap-[6px] text-start text-textItemBlur hover:text-newTextColor"
+      >
+        {t('autoedit_connection_details', 'Connection details')}
+        <Icon name="chevron" size={13} className={clsx('transition-transform', help ? '-rotate-90' : 'rotate-90')} />
       </button>
       {help ? (
         <div className="flex flex-col gap-[6px] text-textItemBlur">

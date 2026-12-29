@@ -12,6 +12,7 @@ import {
   Aspect,
   Channel,
   Fit,
+  editName,
   formatShort,
   formatTime,
   isBusy,
@@ -79,10 +80,7 @@ export const EditView: FC<{ id: string; onChanged: () => void }> = ({ id, onChan
   if (!job) return <div className="text-textItemBlur">{t('loading', 'Loading…')}</div>;
 
   const footage = job.sources.reduce((sum, source) => sum + source.durationMs, 0);
-  const title =
-    job.sources.length > 1
-      ? `${job.sources[0].name} +${job.sources.length - 1}`
-      : job.sources[0]?.name || job.id;
+  const title = editName({ ...job, names: job.sources.map((s) => s.name) });
 
   return (
     <div className="flex flex-col gap-[16px]">

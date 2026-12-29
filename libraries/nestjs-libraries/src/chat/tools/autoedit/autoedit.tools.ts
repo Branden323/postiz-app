@@ -118,7 +118,7 @@ const formatShape = {
 const secs = (ms?: number | null) => (ms ? `${(ms / 1000).toFixed(1)}s` : '–');
 
 const FLOW =
-  'AutoEdit flow: autoeditListVideos → autoeditCreateEdit (videos in playing order) → autoeditGetEdit until ready (transcript with sentence ids) → ' +
+  'AutoEdit flow: autoeditListVideos → autoeditCreateEdit (videos in playing order) → autoeditGetEdit until ready (transcript with sentence ids) → autoeditRenameEdit if it has no name (2–5 words from the transcript) → ' +
   'decide cuts (autoeditSetCuts: slow parts, retakes, off-topic) → optional: autoeditUpdateClips, autoeditSetEffects, autoeditSetText, autoeditSetAudio → ' +
   'ask the user for format(s) → autoeditRender (or autoeditSuggestClips + autoeditCreateClips for shorts) → autoeditGetRender until done, share the preview → ' +
   "on approval autoeditSendToMedia, then schedule with Postiz's integrationSchedulePostTool using the returned path. Nothing is published automatically.";
@@ -147,9 +147,12 @@ export const AutoeditCreateEditTool = defineTool({
   id: 'autoeditCreateEdit',
   title: 'Start a video edit',
   description: 'Start an edit of one or more library videos merged in the given order (e.g. one long take, or several short clips). Analysis (silences + word-level transcript) takes about half the footage length: poll autoeditGetEdit.',
-  input: { video_ids: z.array(z.string()).min(1).max(20).describe('Media ids from autoeditListVideos, in playing order') },
-  run: async ({ video_ids }, api) => {
-    const e = await api<any>('POST', '/edits', { videoIds: video_ids });
+  input: {
+    video_ids: z.array(z.string()).min(1).max(20).describe('Media ids from autoeditListVideos, in playing order'),
+    name: z.string().max(80).optional().describe('Short name the user will recognise, e.g. "Studio tour". If you only learn the topic from the transcript, use autoeditRenameEdit then.'),
+  },
+  run: async ({ video_ids, name }, api) => {
+    const e = await api<any>('POST', '/edits', { videoIds: video_ids, name });
     return `Started edit ${e.id} with ${e.sources.length} video(s). Call autoeditGetEdit in a minute.`;
   },
 });
@@ -164,7 +167,7 @@ export const AutoeditListEditsTool = defineTool({
     const list = await api<any[]>('GET', '/edits');
     if (!list.length) return 'No edits yet.';
     return list
-      .map((e) => `${e.id} — ${e.createdAt.slice(0, 16).replace('T', ' ')} — ${e.status} — ${e.names.length} clip(s) ${secs(e.sourceDurationMs)} → ${secs(e.durationMs)} — ${e.renders} render(s)`)
+      .map((e) => `${e.id} — ${e.name || e.opening || 'unnamed'} — ${e.createdAt.slice(0, 16).replace('T', ' ')} — ${e.status} — ${e.names.length} clip(s) ${secs(e.sourceDurationMs)} → ${secs(e.durationMs)} — ${e.renders} render(s)`)
       .join('\n');
   },
 });
@@ -176,6 +179,21 @@ export const AutoeditGetEditTool = defineTool({
   input: { edit_id: editId },
   readOnly: true,
   run: async ({ edit_id }, api) => (await api<any>('GET', `/edits/${edit_id}?describe=1`)).text,
+});
+
+export const AutoeditRenameEditTool = defineTool({
+  id: 'autoeditRenameEdit',
+  title: 'Name an edit',
+  description: "Give an edit a short descriptive name (2–5 words, from what the transcript is about) so the user recognises it in the editor's list. Name edits that have none. A name the user chose is kept unless they asked you to change it.",
+  input: {
+    edit_id: editId,
+    name: z.string().min(1).max(80),
+    user_asked: z.boolean().optional().describe('true only if the user asked for this rename'),
+  },
+  run: async ({ edit_id, name, user_asked }, api) => {
+    const e = await api<any>('POST', `/edits/${edit_id}/name`, { name, userAsked: !!user_asked });
+    return `Named "${e.name}".`;
+  },
 });
 
 export const AutoeditUpdateClipsTool = defineTool({
@@ -469,6 +487,7 @@ export const autoEditToolList = [
   AutoeditCreateEditTool,
   AutoeditListEditsTool,
   AutoeditGetEditTool,
+  AutoeditRenameEditTool,
   AutoeditUpdateClipsTool,
   AutoeditSetCutsTool,
   AutoeditSetEffectsTool,

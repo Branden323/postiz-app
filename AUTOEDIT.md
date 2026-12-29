@@ -13,13 +13,14 @@ browser ─► Postiz /editor (this fork) ─► Postiz backend /autoedit/* ─�
 ## Bots: one MCP for editing and posting
 
 Bots connect to **Postiz's own MCP** and get Postiz's tools (channels,
-scheduling, media, analytics) **plus 18 `autoedit*` editing tools**:
+scheduling, media, analytics) **plus 19 `autoedit*` editing tools**:
 
 | Tool | What it does |
 |---|---|
 | `autoeditListVideos` | videos (and images for watermarks) in Media, with length/size; describes the whole flow |
 | `autoeditCreateEdit` | start an edit from videos in playing order (analysis: silences + word transcript) |
 | `autoeditListEdits` / `autoeditGetEdit` | edits; status, clips, settings, numbered transcript with final-video times |
+| `autoeditRenameEdit` | name an edit (a name the user chose is kept unless they ask) |
 | `autoeditUpdateClips` | reorder / add / remove / trim clips (cuts follow their video) |
 | `autoeditSetCuts` | cut sentences (slow parts, retakes), ranges, pause length, filler words |
 | `autoeditSetEffects` | speed ranges, punch-in zoom (alternate / ranges), mute ranges |
@@ -49,7 +50,7 @@ New files (no conflicts when updating):
 - `apps/frontend/src/app/(app)/(site)/editor/page.tsx` — the `/editor` route
 - `apps/frontend/src/components/new-layout/layout.editor.component.tsx`
 - `apps/frontend/src/components/autoedit/*` — the editor UI
-- `libraries/nestjs-libraries/src/chat/tools/autoedit/*` — the 18 MCP tools + the client for the AutoEdit service
+- `libraries/nestjs-libraries/src/chat/tools/autoedit/*` — the 19 MCP tools + the client for the AutoEdit service
 - `.github/workflows/build-autoedit.yml` — builds the image (arm64) on every push to `autoedit`
 - `AUTOEDIT.md` — this file
 
